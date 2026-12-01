@@ -6,7 +6,7 @@
       "args": [
         "--registry=https://registry.npmmirror.com",
         "-y",
-        "zwcad-mcp@1.3.2"
+        "zwcad-mcp@1.3.3"
       ],
       "env": {
         "PYTHONUTF8": "1",
