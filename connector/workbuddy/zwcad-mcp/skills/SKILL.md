@@ -17,9 +17,9 @@ author: "ZWCAD 2D MCP Team"
 
 ### ① Windows 系统
 
-`os.name != 'nt'` / `sys.platform != 'win32'` 即不满足，直接告知：
+`os.name != 'nt'` / `sys.platform != 'win32'`，或任意工具 / `zwcad_diagnose` 返回「仅支持 Windows」「不支持 macOS/Linux」时，**严禁再尝试重连、安装依赖或改配置**，直接用简单大白话告知用户并停止操作：
 
-> 本 MCP 只支持 Windows 环境，当前系统无法使用。请更换到 Windows 电脑，安装 ZWCAD 后再试。
+> 当前产品（中望CAD MCP）只支持在 **Windows 电脑**上运行（需要连接 Windows 版中望 CAD），暂不支持 Mac 或 Linux。请更换到 Windows 电脑并安装中望 CAD 后再试。
 
 ### ② 已安装中望 CAD（或中望机械 CAD）
 

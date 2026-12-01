@@ -362,6 +362,54 @@ async function testProxyRecoveryScenarios() {
     const okCall = await rpc(4, 'tools/call', { name: 'zwcad_get_capabilities', arguments: {} });
     assert.strictEqual(okCall.result.content[0].text, 'MOCK_OK:zwcad_get_capabilities');
   });
+
+  // 场景 3：非 Windows（如 macOS darwin）允许秒连握手与 tools/list，但调任何工具均返回清晰人话提示且不调用 ensureRuntime
+  const macHost = `
+    const { createProxy } = require(${JSON.stringify(path.join(repoRoot, 'lib', 'proxy'))});
+    let attempts = 0;
+    createProxy({
+      cwd: ${JSON.stringify(repoRoot)},
+      version: '1.3.3',
+      platform: 'darwin',
+      childArgs: [],
+      log: (m) => process.stderr.write('[test-log] ' + m + '\\n'),
+      ensureRuntime: async () => {
+        attempts++;
+        throw new Error('should never run ensureRuntime on darwin');
+      },
+    });
+  `;
+
+  await runProxySession(macHost, async ({ rpc }) => {
+    const initRes = await rpc(1, 'initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'mac-client', version: '1.0.0' },
+    });
+    assert.strictEqual(initRes.result.serverInfo.name, 'ZWCAD MCP Server');
+
+    const listRes = await rpc(2, 'tools/list', {});
+    assert.ok(Array.isArray(listRes.result.tools) && listRes.result.tools.length > 0);
+
+    const bizCall = await rpc(3, 'tools/call', { name: 'zwcad_get_capabilities', arguments: {} });
+    assert.strictEqual(bizCall.result.isError, true);
+    assert.ok(bizCall.result.content[0].text.includes('Windows'));
+    assert.ok(bizCall.result.content[0].text.includes('macOS'));
+
+    const waitCall = await rpc(4, 'tools/call', {
+      name: 'zwcad_wait_ready',
+      arguments: { timeout_seconds: 5 },
+    });
+    assert.strictEqual(waitCall.result.isError, true);
+    assert.ok(waitCall.result.content[0].text.includes('Windows'));
+
+    const diagCall = await rpc(5, 'tools/call', {
+      name: 'zwcad_diagnose',
+      arguments: { probe_cad: false },
+    });
+    assert.strictEqual(diagCall.result.isError, false);
+    assert.ok(diagCall.result.content[0].text.includes('Windows'));
+  });
 }
 
 (async () => {

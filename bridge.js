@@ -763,17 +763,26 @@ async function main() {
   const argv = process.argv.slice(2);
 
   if (argv.includes('--doctor')) {
+    if (process.platform !== 'win32') {
+      log('当前系统：' + process.platform + '（中望CAD MCP 仅支持 Windows 电脑上的中望 CAD）');
+      return;
+    }
     doctor();
     return;
   }
 
   if (argv.includes('--prepare')) {
+    if (process.platform !== 'win32') {
+      throw new Error(
+        '当前系统为 ' + process.platform + '，中望CAD MCP 仅支持在 Windows 上安装与运行。'
+      );
+    }
     await prepareRuntime();
     log('运行时准备完毕。');
     return;
   }
 
-  // 正常启动：走代理模式，先握手再后台准备运行时
+  // 正常启动：走代理模式，先握手（非 Windows 下也会友好应答，不再让客户端直接 Connection closed）
   startWithProxy();
 }
 
