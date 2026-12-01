@@ -39,6 +39,9 @@ PKG_INIT = os.path.join(PROJECT, 'runtime', 'zwcad2d', '__init__.py')
 CONNECTOR_META = os.path.join(
     PROJECT, 'connector', 'workbuddy', 'zwcad-mcp', 'connector-meta.json'
 )
+CONNECTOR_MCP = os.path.join(
+    PROJECT, 'connector', 'workbuddy', 'zwcad-mcp', 'mcp.json'
+)
 
 check_only = '--check' in sys.argv
 
@@ -130,6 +133,28 @@ if os.path.exists(CONNECTOR_META):
             meta['version'] = version
             with open(CONNECTOR_META, 'w', encoding='utf-8', newline='\n') as f:
                 json.dump(meta, f, ensure_ascii=False, indent=2)
+                f.write('\n')
+
+# 4. WorkBuddy 连接器 mcp.json：固定 npm 包版本（zwcad-mcp@x.y.z）
+if os.path.exists(CONNECTOR_MCP):
+    with open(CONNECTOR_MCP, encoding='utf-8') as f:
+        mcp_cfg = json.load(f)
+    srv = mcp_cfg.get('mcpServers', {}).get('zwcad-mcp', {})
+    args = srv.get('args', [])
+    target_arg = f'zwcad-mcp@{version}'
+    idx = next(
+        (i for i, a in enumerate(args) if isinstance(a, str) and (a == 'zwcad-mcp' or a.startswith('zwcad-mcp@'))),
+        None,
+    )
+    if idx is None:
+        print('connector/workbuddy/zwcad-mcp/mcp.json 中未找到 zwcad-mcp 启动参数')
+        sys.exit(1)
+    if args[idx] != target_arg:
+        diffs.append(('connector/workbuddy/zwcad-mcp/mcp.json', target_arg))
+        if not check_only:
+            args[idx] = target_arg
+            with open(CONNECTOR_MCP, 'w', encoding='utf-8', newline='\n') as f:
+                json.dump(mcp_cfg, f, ensure_ascii=False, indent=2)
                 f.write('\n')
 
 if check_only:
