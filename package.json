@@ -28,7 +28,8 @@
     "fix:toolcount": "node scripts/check-tool-count.js --fix",
     "test:errorlog": "node scripts/test-errorlog.js",
     "test:rotation": "node scripts/test-rotation.js",
-    "test": "node scripts/test-errorlog.js && node scripts/test-rotation.js",
+    "test:recovery": "node scripts/test-runtime-recovery.js",
+    "test": "node scripts/test-errorlog.js && node scripts/test-rotation.js && node scripts/test-runtime-recovery.js",
     "prepack": "node scripts/build-connector.js --check",
     "build:offline": "node scripts/build-offline.js"
   },

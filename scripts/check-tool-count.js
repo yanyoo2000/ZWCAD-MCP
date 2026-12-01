@@ -97,6 +97,12 @@ const CLAIMS = [
     expect: 'python',
     note: '指从 PyPI 装到的包，不含本地启动器注入',
   },
+  {
+    file: 'connector/workbuddy/zwcad-mcp/skills/SKILL.md',
+    re: /当前版本 (\d+) 个/,
+    expect: 'user',
+    note: 'WorkBuddy 连接器 Skill 文档中的用户口径总工具数',
+  },
 ];
 
 /** 明细求和校验：README 里列了分类数，加起来必须等于总数 */
@@ -109,6 +115,10 @@ const SUM_CHECKS = [
   {
     file: 'README-pypi.md',
     parts: [/平台 (\d+) 个/, /机械 (\d+) 个/, /诊断 (\d+) 个/],
+  },
+  {
+    file: 'connector/workbuddy/zwcad-mcp/skills/SKILL.md',
+    parts: [/平台 (\d+)/, /机械 (\d+)/, /诊断 (\d+)/, /启动器侧 (\d+)/],
   },
 ];
 

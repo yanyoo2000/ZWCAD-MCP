@@ -37,6 +37,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
+const { StringDecoder } = require('string_decoder');
 
 /* ------------------------------------------------------------------ *
  * 常量
@@ -155,25 +156,90 @@ function tryRun(exe, args, options) {
   }
 }
 
+/** 对 URL 中的 user:password@ 凭据做脱敏，避免落盘或打到 stderr */
+function sanitizeUrlForLog(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+  return rawUrl.replace(/([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/@\s]+@)/g, '$1***@');
+}
+
 /**
- * 流式执行，输出全部转到 stderr（避免污染 stdout 的 MCP 通道）。
+ * 流式执行，输出全部转到 stderr（避免污染 stdout 的 MCP 通道），
+ * 支持超时中止与多字节 UTF-8 安全截断。
  */
-function runStreaming(exe, args, label) {
+function runStreaming(exe, args, label, timeoutMs = 120000) {
   return new Promise((resolve, reject) => {
-    log('执行：' + path.basename(exe) + ' ' + args.join(' '));
+    log('执行：' + path.basename(exe) + ' ' + args.map(sanitizeUrlForLog).join(' '));
     let child;
+    let outputTail = '';
+    let settled = false;
+    let timer = null;
+    const outDec = new StringDecoder('utf8');
+    const errDec = new StringDecoder('utf8');
+
+    const appendTail = (text) => {
+      if (!text) return;
+      outputTail = (outputTail + text).slice(-3000);
+    };
+
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      const trimmed = outputTail.trim();
+      if (trimmed && !err.stderrTail) err.stderrTail = trimmed;
+      reject(err);
+    };
+
     try {
-      child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      child = spawn(exe, args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+        windowsHide: true,
+      });
     } catch (e) {
-      reject(new Error(label + ' 无法启动：' + e.message));
+      finishReject(new Error(label + ' 无法启动：' + e.message));
       return;
     }
-    child.stdout.on('data', (d) => process.stderr.write(d));
-    child.stderr.on('data', (d) => process.stderr.write(d));
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(label + ' 失败（退出码 ' + code + '）'));
+
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          /* 忽略 */
+        }
+        finishReject(
+          new Error(label + ' 超时（超过 ' + Math.max(1, Math.round(timeoutMs / 1000)) + ' 秒）')
+        );
+      }, timeoutMs);
+    }
+
+    child.stdout.on('data', (d) => {
+      appendTail(outDec.write(d));
+      process.stderr.write(d);
+    });
+    child.stderr.on('data', (d) => {
+      appendTail(errDec.write(d));
+      process.stderr.write(d);
+    });
+    child.on('error', (e) => {
+      finishReject(new Error(label + ' 无法启动：' + e.message));
+    });
+    child.on('close', (code, signal) => {
+      appendTail(outDec.end());
+      appendTail(errDec.end());
+      if (settled) return;
+      if (code === 0) {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+        return;
+      }
+      const trimmed = outputTail.trim();
+      const lastLine = trimmed ? trimmed.split(/\r?\n/).pop().trim() : '';
+      const reason = code !== null ? '退出码 ' + code : '信号 ' + (signal || 'unknown');
+      const suffix = lastLine ? '：' + lastLine.slice(0, 200) : '';
+      finishReject(new Error(label + ' 失败（' + reason + '）' + suffix));
     });
   });
 }
@@ -423,31 +489,81 @@ async function ensureVenv(basePython) {
 }
 
 /**
- * 安装依赖。支持通过 ZWCAD_MCP_PIP_INDEX 指定镜像源。
+ * 读取并校验 ZWCAD_MCP_PIP_INDEX。
+ *
+ * 过滤未展开的模板占位符（${...} / {{...}} / %...%）、非法协议头与 flag 注入，
+ * 避免连接器未替换模板或错误配置把垃圾字符串传给 `pip -i`。
  */
-async function installDeps(venvPython) {
-  const args = ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-input'];
-  const index = process.env.ZWCAD_MCP_PIP_INDEX;
-  if (index) args.push('-i', index);
+function resolvePipIndex() {
+  const raw = (process.env.ZWCAD_MCP_PIP_INDEX || '').trim();
+  if (!raw) return null;
+  if (/\$\{[^}]+\}|\{\{[^}]+\}\}|%[^%\r\n]+%/.test(raw)) {
+    log('忽略未展开的 ZWCAD_MCP_PIP_INDEX 占位符：' + raw + '（改用默认 PyPI 源）');
+    return null;
+  }
+  if (/^(undefined|null)$/i.test(raw) || raw.startsWith('-')) {
+    log('忽略无效的 ZWCAD_MCP_PIP_INDEX 配置：' + raw + '（改用默认 PyPI 源）');
+    return null;
+  }
+  if (!/^https?:\/\//i.test(raw) && !/^file:\/\//i.test(raw)) {
+    log('忽略非 HTTP/HTTPS/FILE 协议的 ZWCAD_MCP_PIP_INDEX：' + sanitizeUrlForLog(raw));
+    return null;
+  }
+  return raw;
+}
 
+function buildPipArgs(index) {
+  const args = ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-input'];
+  if (index) args.push('-i', index);
   // 若连接器内已带源码，则本包本身无需从 PyPI 安装（通过 PYTHONPATH 引入）
-  args.push(...requiredPackages());
+  return args.concat(requiredPackages());
+}
+
+/**
+ * 安装依赖。支持通过 ZWCAD_MCP_PIP_INDEX 指定镜像源；
+ * 若指定镜像源失败（含超时），自动去掉 -i 回退到默认 PyPI 源重试一次。
+ */
+async function installDeps(venvPython, runFn = runStreaming) {
+  const index = resolvePipIndex();
+  const safeIndex = sanitizeUrlForLog(index);
 
   log('首次运行，安装依赖（约 30~60 秒，请稍候）…');
   const startedAt = Date.now();
+  let initialErr = null;
+  let finalErr = null;
   try {
-    await runStreaming(venvPython, args, '安装依赖');
+    // 预留默认源回退时间（总上限适配 WorkBuddy 180s 连接超时）
+    await runFn(venvPython, buildPipArgs(index), '安装依赖', index ? 90000 : 150000);
+    return;
   } catch (e) {
-    logError('runtime.install.failed', {
-      error: e,
-      packageCount: requiredPackages().length,
-      packages: requiredPackages(),
-      pipIndex: index || null,
-      elapsedMs: Date.now() - startedAt,
-      venvPython,
-    });
-    throw e;
+    initialErr = e;
+    finalErr = e;
+    if (index) {
+      log('指定镜像源安装失败（' + safeIndex + '），自动回退默认 PyPI 源重试…');
+      try {
+        await runFn(venvPython, buildPipArgs(null), '安装依赖（默认源回退）', 120000);
+        return;
+      } catch (fallbackErr) {
+        finalErr = fallbackErr;
+      }
+    }
   }
+
+  logError('runtime.install.failed', {
+    error: finalErr,
+    packageCount: requiredPackages().length,
+    packages: requiredPackages(),
+    pipIndex: safeIndex || null,
+    rawPipIndex: sanitizeUrlForLog(process.env.ZWCAD_MCP_PIP_INDEX || null),
+    fallbackTried: Boolean(index),
+    firstError: index && initialErr ? initialErr.message || String(initialErr) : null,
+    firstStderrTail:
+      index && initialErr && initialErr.stderrTail ? initialErr.stderrTail : null,
+    stderrTail: finalErr && finalErr.stderrTail ? finalErr.stderrTail : null,
+    elapsedMs: Date.now() - startedAt,
+    venvPython,
+  });
+  throw finalErr;
 }
 
 /**
@@ -661,4 +777,8 @@ async function main() {
   startWithProxy();
 }
 
-main().catch(fatal);
+if (require.main === module) {
+  main().catch(fatal);
+} else {
+  module.exports = { resolvePipIndex, sanitizeUrlForLog, buildPipArgs, runStreaming, installDeps };
+}
