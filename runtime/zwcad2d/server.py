@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import inspect
 import logging
 import os
 import re
@@ -674,7 +675,8 @@ def _register_upstream_tools() -> tuple[int, int]:
         else:
             platform_count += 1
 
-        desc = _rewrite_tool_refs(fn.__doc__ or up_tool.description)
+        raw_doc = fn.__doc__ or up_tool.description
+        desc = _rewrite_tool_refs(inspect.cleandoc(raw_doc) if raw_doc else None)
         registered = mcp.tool(name=public_name, description=desc)(fn)
         globals()[public_name] = registered
     return platform_count, mech_count

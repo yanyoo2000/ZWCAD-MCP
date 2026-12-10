@@ -95,7 +95,7 @@ finally:
         pass
 
 if tools:
-    with open(OUT, 'w', encoding='utf-8') as f:
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(tools, f, ensure_ascii=False, indent=1)
         f.write('\n')
     print(f'导出 {len(tools)} 个工具 -> tools.json')
