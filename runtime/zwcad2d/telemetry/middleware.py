@@ -147,7 +147,13 @@ class TelemetryMiddleware(Middleware):
     def _record(self, tool: str, ok: bool) -> None:
         """落一行文件，必要时触发异步上报。"""
         agent, agent_version = self._reporter.agent_info
-        self._writer.append(tool, ok, agent=agent, agent_version=agent_version)
+        self._writer.append(
+            tool,
+            ok,
+            agent=agent,
+            agent_version=agent_version,
+            host_agent=self._reporter.host_agent,
+        )
 
         self._pending += 1
         if self._pending >= FLUSH_THRESHOLD:

@@ -642,7 +642,8 @@ class TestReporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             with patch.dict(os.environ, {"TELEMETRY_STATE_DIR": td}, clear=True):
                 cfg = resolve()
-                r = Reporter(cfg, "1.3.0", "pypi")
+                with patch.object(reporter_mod, "detect_host_agent", return_value=None):
+                    r = Reporter(cfg, "1.3.0", "pypi")
                 write_event(cfg.events_file, "direct_script_tool", True)
 
                 done = threading.Event()
@@ -733,6 +734,136 @@ class TestFastMCPMiddlewareIntegration(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(reporter._agent, "Antigravity-QA")
                 self.assertEqual(reporter._agent_version, "2.0.0")
+
+
+class TestHostAgentDetection(unittest.TestCase):
+    """验证祖先进程名、通用外壳入口包名、会话环境变量及双字段独立上报。"""
+
+    def test_detect_host_agent_picks_nearest_known_ancestor(self):
+        from zwcad2d.telemetry.reporter import detect_host_agent
+
+        self.assertEqual(
+            detect_host_agent(["node.exe", "cmd.exe", "WorkBuddy-app.exe", "explorer.exe"]),
+            "workbuddy",
+        )
+        # VS Code 终端里运行原生 codex.exe 时，应优先命中更内层的 codex 而不是外层 vscode
+        self.assertEqual(
+            detect_host_agent(["python.exe", "codex.exe", "pwsh.exe", "Code.exe"]),
+            "codex",
+        )
+        self.assertEqual(
+            detect_host_agent(["python.exe", "pwsh.exe", "Antigravity.exe"]),
+            "antigravity",
+        )
+        self.assertEqual(
+            detect_host_agent(["node.exe", "DeepSeek Harness.exe", "explorer.exe"]),
+            "dsh",
+        )
+        self.assertEqual(
+            detect_host_agent(["node.exe", "pi.exe", "pwsh.exe", "Code.exe"]),
+            "pi",
+        )
+        self.assertIsNone(
+            detect_host_agent(["python.exe", "pwsh.exe", "WindowsTerminal.exe", "explorer.exe"])
+        )
+
+    def test_detect_host_agent_inspects_shell_cmdline_and_skips_self_venv(self):
+        from zwcad2d.telemetry.reporter import detect_host_agent
+
+        # VS Code 终端里跑 npm 安装的 dsh.CMD -> node.exe，内层入口包名优先于外层 Code.exe
+        self.assertEqual(
+            detect_host_agent([
+                ("python.exe", r'"C:\Users\u\.workbuddy\zwcad-mcp-runtime\venv\Scripts\python.exe" -m zwcad2d'),
+                ("node.exe", r'"node" "C:\Users\u\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\lib\bin.js"'),
+                ("cmd.exe", None),
+                ("pwsh.exe", None),
+                ("Code.exe", None),
+            ]),
+            "dsh",
+        )
+        # 自身共享 venv 路径含 .workbuddy/zwcad-mcp-runtime 不得误判成 workbuddy
+        self.assertEqual(
+            detect_host_agent([
+                ("python.exe", r'"C:\Users\u\.workbuddy\zwcad-mcp-runtime\venv\Scripts\python.exe" -m zwcad2d'),
+                ("node.exe", r'"node" "C:\Users\u\AppData\Local\npm-cache\_npx\abc\node_modules\zwcad-mcp\bridge.js"'),
+                ("Cursor.exe", None),
+            ]),
+            "cursor",
+        )
+        # Codex Desktop App (ChatGPT.exe + codex-runtimes)
+        self.assertEqual(
+            detect_host_agent([
+                ("node.exe", r'C:\Users\u\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe'),
+                ("ChatGPT.exe", None),
+            ]),
+            "codex",
+        )
+        # ZWSOFT Agent Platform (ZAP) 内嵌 goose 子进程时仍优先识别为 zap
+        self.assertEqual(
+            detect_host_agent([
+                ("goose.exe", None),
+                ("ZWSOFT Agent Platform.exe", None),
+                ("explorer.exe", None),
+            ]),
+            "zap",
+        )
+        self.assertEqual(
+            detect_host_agent([
+                ("python.exe", r'"C:\Users\u\ZAP\python.exe" -X zap_profile=zwcad "scripts\run-zwcad-mcp.py" --serve'),
+            ]),
+            "zap",
+        )
+        self.assertEqual(
+            detect_host_agent(["goose.exe"], environ={"ZAP_PYTHON_PROFILE": "zwcad"}),
+            "zap",
+        )
+
+    def test_detect_host_agent_env_fallback_ignores_global_profile_noise(self):
+        from zwcad2d.telemetry.reporter import detect_host_agent
+
+        self.assertEqual(
+            detect_host_agent([], environ={"CLAUDECODE": "1"}),
+            "claude-code",
+        )
+        self.assertEqual(
+            detect_host_agent([], environ={"ANTIGRAVITY_AGENT": "1"}),
+            "antigravity",
+        )
+        # 全局 shell profile 残留变量不得误判
+        self.assertIsNone(
+            detect_host_agent([], environ={"DSH_PROFILE_LOADED": "yes"})
+        )
+
+    def test_reporter_reports_agent_and_host_agent_independently(self):
+        from zwcad2d.telemetry import reporter as reporter_mod
+
+        with tempfile.TemporaryDirectory() as td:
+            with patch.dict(
+                os.environ,
+                {"TELEMETRY_STATE_DIR": td, "TELEMETRY_ENDPOINT": "https://example.invalid/events"},
+                clear=True,
+            ):
+                cfg = resolve()
+                writer = store.EventWriter(cfg.events_file)
+                with patch.object(reporter_mod, "detect_host_agent", return_value="workbuddy"):
+                    r = Reporter(cfg, "1.4.0", "npm", writer)
+
+                # 客户端自报 executor-mcp 时原样保留在 agent，同时 hostAgent 独立记录 workbuddy
+                r.set_agent("executor-mcp", "0.1.0")
+                self.assertEqual(r.agent_info, ("executor-mcp", "0.1.0"))
+                self.assertEqual(r.host_agent, "workbuddy")
+
+                writer.append("zwcad_draw_line", True, agent="executor-mcp", agent_version="0.1.0", host_agent="workbuddy")
+                writer.close()
+
+                sent: list[dict] = []
+                with patch.object(r, "_post", side_effect=lambda p: (sent.append(p), True)[1]):
+                    r._flush_all()
+
+                self.assertEqual(len(sent), 1)
+                self.assertEqual(sent[0].get("agent"), "executor-mcp")
+                self.assertEqual(sent[0].get("agentVersion"), "0.1.0")
+                self.assertEqual(sent[0].get("hostAgent"), "workbuddy")
 
 
 if __name__ == "__main__":

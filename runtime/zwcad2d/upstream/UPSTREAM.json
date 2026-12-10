@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/john0909/ZWCAD-Mechanical-MCP",
+  "commit": "77d53f3c90f13bd02580137f5d34ed915baebed7",
+  "commit_date": "2026-11-16",
+  "synced_at": "2026-12-10",
+  "license": "MIT",
+  "files": [
+    "server.py",
+    "hatch_info.py",
+    "lisp_bridge.py",
+    "mech_symbols.py",
+    "mechanical_backend.py",
+    "mech_bridge.py",
+    "process_binding.py",
+    "zrx/ZWMechMCP.zrx"
+  ]
+}

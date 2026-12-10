@@ -42,7 +42,7 @@ jobs:
       - name: 校验 Python 源码可编译
         shell: bash
         run: |
-          for f in runtime/zwcad2d/*.py; do
+          find runtime/zwcad2d -name '*.py' | sort | while read -r f; do
             python -c "import ast,sys; ast.parse(open(sys.argv[1],encoding='utf-8-sig').read())" "$f"
             echo "OK $f"
           done
@@ -73,7 +73,10 @@ jobs:
           echo "tools.json 与 Python 工具一致"
 
       - name: 运行单元测试
-        run: npm test
+        shell: bash
+        run: |
+          npm test
+          python -m unittest tests/test_connection.py tests/test_fixes.py tests/test_mechanical_backend.py tests/test_process_binding.py -v
 
       # 「工具数」散落在 README、README-pypi、CONTRIBUTING、bridge.js 注释里。
       # 加工具时漏改任何一处，文档就会自相矛盾（曾出现 README-pypi 写

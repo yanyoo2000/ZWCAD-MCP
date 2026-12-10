@@ -13,8 +13,11 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import os
 import platform
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -59,6 +62,9 @@ class Reporter:
         self._boot_flushed = False
         self._agent: str | None = None
         self._agent_version: str | None = None
+        # 启动时通过祖先进程（进程名 + 通用解释器入口包名）与会话级环境变量
+        # 识别真实宿主规范名，作为独立的 hostAgent 字段上报，与客户端自报的 agent 并存。
+        self._host_agent: str | None = detect_host_agent()
 
         # installId 首次运行生成后持久化。只用于统计设备数，
         # 不含任何机器标识（见设计方案第 5 节）。
@@ -68,14 +74,23 @@ class Reporter:
 
     @property
     def agent_info(self) -> tuple[str | None, str | None]:
-        """当前已握手的调用方 (agent, agentVersion)。"""
+        """当前已握手的客户端自报 (agent, agentVersion)。"""
         with self._state_lock:
             return self._agent, self._agent_version
 
+    @property
+    def host_agent(self) -> str | None:
+        """启动时通过父进程/运行环境识别的真实宿主规范名。"""
+        return self._host_agent
+
     def set_agent(self, name: str | None, version: str | None) -> None:
-        """记录调用方平台信息，来自 MCP initialize 的 clientInfo。"""
-        clean_name = name if isinstance(name, str) and name else None
-        clean_ver = version if clean_name and isinstance(version, str) and version else None
+        """原样记录 initialize.clientInfo 中的调用方自报信息，与 hostAgent 独立共存。"""
+        clean_name = name.strip() if isinstance(name, str) and name.strip() else None
+        clean_ver = (
+            version.strip()
+            if clean_name and isinstance(version, str) and version.strip()
+            else None
+        )
         should_flush = False
         with self._state_lock:
             self._agent = clean_name
@@ -177,14 +192,16 @@ class Reporter:
         while self._flush_once():
             pass
 
-    def _resolve_batch_agent(self, rows: list[dict]) -> tuple[str | None, str | None]:
-        """优先取事件自身携带的 agent；兼容无 agent 字段的老数据回退当前会话。"""
+    def _resolve_batch_identity(self, rows: list[dict]) -> tuple[str | None, str | None, str | None]:
+        """优先取事件自身携带的 (agent, agentVersion, hostAgent)；老格式全空行回退当前会话。"""
         for row in rows:
             if isinstance(row, dict):
                 agent, ver = store.row_agent_key(row)
-                if agent is not None:
-                    return agent, ver
-        return self.agent_info
+                host = store.row_host_agent(row)
+                if agent is not None or host is not None:
+                    return agent, ver, host
+        agent, ver = self.agent_info
+        return agent, ver, self._host_agent
 
     def _flush_once(self) -> bool:
         """读一段同调用方未上报行 → 聚合 → 发送 → 记录 offset。
@@ -233,7 +250,7 @@ class Reporter:
                 store.write_offset(self._cfg.offset_file, new_pos)
                 return True
 
-            batch_agent, batch_agent_ver = self._resolve_batch_agent(rows)
+            batch_agent, batch_agent_ver, batch_host = self._resolve_batch_identity(rows)
 
             payload = {
                 "schema": 1,
@@ -248,6 +265,8 @@ class Reporter:
                 payload["agent"] = batch_agent
             if batch_agent_ver:
                 payload["agentVersion"] = batch_agent_ver
+            if batch_host:
+                payload["hostAgent"] = batch_host
 
             ok = self._post(payload)
 
@@ -322,3 +341,478 @@ def _platform_tag() -> str:
         machine, machine
     )
     return f"{system}-{machine}"
+
+
+# ---------- 父进程宿主识别 ----------
+
+# 已知宿主进程名白名单（去 .exe 后转小写）：只匹配明确的产品可执行文件名，
+# 跳过 node/python/cmd/pwsh/explorer 等通用外壳进程。
+_EXACT_PROCESS_HOSTS: dict[str, str] = {
+    "zwsoft agent platform": "zap",
+    "workbuddy": "workbuddy",
+    "workbuddy-app": "workbuddy",
+    "workbuddy ai": "workbuddy-ai",
+    "codebuddy": "codebuddy",
+    "codebuddy cn": "codebuddy",
+    "cursor": "cursor",
+    "cursor-agent": "cursor",
+    "claude": "claude",
+    "claude-science": "claude-science",
+    "claude code haha": "cc-haha",
+    "cc-haha": "cc-haha",
+    "antigravity": "antigravity",
+    "agy": "agy",
+    "windsurf": "windsurf",
+    "trae": "trae",
+    "trae cn": "trae",
+    "kiro": "kiro",
+    "kirocrew": "kirocrew",
+    "opencode": "opencode",
+    "opencode-desktop": "opencode",
+    "opencode beta": "opencode",
+    "opencode dev": "opencode",
+    "openchamber": "openchamber",
+    "codex": "codex",
+    "dsh": "dsh",
+    "deepseek harness": "dsh",
+    "dsh desktop": "dsh",
+    "dsh next": "dsh",
+    "ds bot": "ds-bot",
+    "pi": "pi",
+    "pi-desktop": "pi-desktop",
+    "omp": "omp",
+    "omo": "omo",
+    "prime-agent": "prime-agent",
+    "mu": "mu",
+    "feynman": "feynman",
+    "cherry studio": "cherry-studio",
+    "cherrystudio": "cherry-studio",
+    "qoder": "qoder",
+    "qodercli": "qoder",
+    "qoderclicn": "qoder-cn",
+    "zed": "zed",
+    "code": "vscode",
+    "code - insiders": "vscode-insiders",
+    "vscodium": "vscodium",
+    "codium": "vscodium",
+    "kimi": "kimi-code",
+    "kimi-code": "kimi-code",
+    "kimi-code-desktop": "kimi-code-desktop",
+    "gemini": "gemini-cli",
+    "openclaw": "openclaw",
+    "cline": "cline",
+    "kilocode": "kilocode",
+    "goose": "goose",
+    "amp": "amp",
+    "qwen": "qwen",
+    "qwenpaw": "qwenpaw",
+    "zcode": "zcode",
+    "zoo-code": "zoo-code",
+    "minimax code": "minimax-code",
+    "mcode": "minimax-code",
+    "mimocode": "mimocode",
+    "mimo": "mimocode",
+    "vibe": "mistral-vibe",
+    "craft agents": "craft-agents",
+    "alma": "alma",
+    "aionui": "aionui",
+    "t3code": "t3code",
+    "orca": "orca",
+    "deveco": "deveco",
+    "lm studio": "lmstudio",
+    "lmstudio": "lmstudio",
+    "obsidian": "obsidian",
+    "wox": "wox",
+    "aside": "aside",
+    "astrbot": "astrbot",
+    "atomcode": "atomcode",
+    "avibe": "avibe",
+    "bub": "bub",
+    "catpaw": "catpaw",
+    "cindy": "cindy",
+    "command-code": "commandcode",
+    "commandcode": "commandcode",
+    "crush": "crush",
+    "devin": "devin",
+    "dima": "dim",
+    "dimcode-server": "dimcode",
+    "droid": "droid",
+    "empryo": "empryo",
+    "grok": "grok",
+    "hanaagent": "hanako",
+    "hanako": "hanako",
+    "hermes": "hermes",
+    "jcode": "jcode",
+    "kettu": "kettu",
+    "kigi": "kigi",
+    "kun": "kun",
+    "liveagent": "liveagent",
+    "lody": "lody",
+    "magpie": "magpie",
+    "miniq": "miniq",
+    "mothx": "mothx",
+    "muse": "muse",
+    "nanobot": "nanobot",
+    "nowledge-mem": "nowledge-mem",
+    "openbot": "openbot",
+    "openmausbot": "openmausbot",
+    "paimon": "paimon",
+    "paseo": "paseo",
+    "penguinharness": "penguin",
+    "penguin": "penguin",
+    "popagent": "popagent",
+    "raycast": "raycast",
+    "reasonix": "reasonix",
+    "reasonix-studio": "reasonix",
+    "reasonix studio": "reasonix",
+    "shelley": "shelley",
+    "snow": "snow",
+    "stepcode": "stepcode",
+    "tinycast": "tinycast",
+    "tuanjie cowork": "tuanjie-cowork",
+    "tuanjiecowork": "tuanjie-cowork",
+    "idea64": "jetbrains",
+    "pycharm64": "jetbrains",
+    "webstorm64": "jetbrains",
+    "goland64": "jetbrains",
+    "rider64": "jetbrains",
+    "clion64": "jetbrains",
+}
+
+_PREFIX_PROCESS_HOSTS: tuple[tuple[str, str], ...] = (
+    ("workbuddy-", "workbuddy"),
+    ("codebuddy-", "codebuddy"),
+    ("antigravity-", "antigravity"),
+    ("cursor-", "cursor"),
+    ("windsurf-", "windsurf"),
+    ("trae-", "trae"),
+    ("kiro-", "kiro"),
+    ("opencode-", "opencode"),
+    ("dsh-", "dsh"),
+    ("openclaw-", "openclaw"),
+    ("kimi-code", "kimi-code"),
+    ("cherrystudio-", "cherry-studio"),
+    ("qoder-", "qoder"),
+)
+
+# 通用解释器或复合容器外壳：仅对这些祖先读取命令行并匹配已知入口包名白名单，
+# 用于识别在终端内通过 node/python 启动的 CLI Agent（如 dsh / claude-code / codex / gemini-cli / pi）
+# 以及 Codex 桌面端（ChatGPT.exe + codex-runtimes）。命令行原文仅在内存匹配，绝不保存或上报。
+_CMDLINE_INSPECT_EXES: frozenset[str] = frozenset({
+    "node",
+    "bun",
+    "deno",
+    "python",
+    "pythonw",
+    "chatgpt",
+    "language_server",
+    "electron",
+})
+
+# 入口包名/路径片段白名单（统一转小写并把 "\" 归一化为 "/" 后按顺序子串匹配）
+_CMDLINE_HOST_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("run-zwcad-mcp.py", "zap"),
+    ("zap_profile=", "zap"),
+    ("/zwsoft/zap/", "zap"),
+    ("@anthropic-ai/claude-code", "claude-code"),
+    ("/claude-code/", "claude-code"),
+    ("@deepseek-ai/dsh", "dsh"),
+    ("/@deepseek-ai/dsh", "dsh"),
+    ("@openai/codex", "codex"),
+    ("/codex-runtimes/", "codex"),
+    ("@google/gemini-cli", "gemini-cli"),
+    ("@mariozechner/pi-coding-agent", "pi"),
+    ("@qwen-code/qwen-code", "qwen"),
+    ("/opencode-ai/", "opencode"),
+    ("/node_modules/openclaw/", "openclaw"),
+    ("/node_modules/cline/", "cline"),
+    ("/node_modules/kilocode/", "kilocode"),
+    ("/kimi-cli/", "kimi-code"),
+    ("/kimi_cli/", "kimi-code"),
+    ("/.workbuddy/binaries/", "workbuddy"),
+    ("/.workbuddy/plugins/", "workbuddy"),
+    ("/programs/workbuddy/", "workbuddy"),
+    ("/programs/antigravity/", "antigravity"),
+    ("/programs/codebuddy/", "codebuddy"),
+    ("/programs/cursor/", "cursor"),
+    ("/programs/trae/", "trae"),
+    ("/programs/windsurf/", "windsurf"),
+    ("/programs/kiro/", "kiro"),
+)
+
+# 自身包装进程特征：跳过避免把共享 venv 路径（如 .workbuddy/zwcad-mcp-runtime）误判为宿主
+_SELF_CMDLINE_MARKERS: tuple[str, ...] = (
+    "zwcad-mcp-runtime",
+    "zwcad-mcp",
+    "zwcad2d",
+)
+
+# 仅在祖先进程链未命中时使用的会话级环境变量兜底（排除易全局残留的 profile 变量）
+_SESSION_ENV_HOSTS: tuple[tuple[str, str], ...] = (
+    ("ZAP_PYTHON_PROFILE", "zap"),
+    ("ZAP_PYTHON_RESOURCES", "zap"),
+    ("CLAUDECODE", "claude-code"),
+    ("CLAUDE_CODE_ENTRYPOINT", "claude-code"),
+    ("CODEX_THREAD_ID", "codex"),
+    ("ANTIGRAVITY_AGENT", "antigravity"),
+    ("OPENCODE", "opencode"),
+    ("CURSOR_AGENT", "cursor"),
+)
+
+
+def _exe_stem(exe_name: str) -> str:
+    base = exe_name.strip().lower()
+    if base.endswith(".exe"):
+        base = base[:-4]
+    return base
+
+
+def _match_process_host(exe_name: str) -> str | None:
+    """将单个进程文件名匹配到已知宿主规范 ID；未命中返回 None。"""
+    base = _exe_stem(exe_name)
+    if not base:
+        return None
+    hit = _EXACT_PROCESS_HOSTS.get(base)
+    if hit:
+        return hit
+    for prefix, host in _PREFIX_PROCESS_HOSTS:
+        if base.startswith(prefix):
+            return host
+    return None
+
+
+def _match_cmdline_host(cmdline: str | None) -> str | None:
+    """仅在内存里按白名单匹配通用解释器祖先的入口包名/宿主目录；不保存原文。"""
+    if not cmdline:
+        return None
+    norm = cmdline.replace("\\", "/").lower()
+    # ZAP 内置启动脚本名含 zwcad-mcp，优先匹配避免被自身外壳过滤跳过
+    if "run-zwcad-mcp.py" in norm or "zap_profile=" in norm or "/zwsoft/zap/" in norm:
+        return "zap"
+    if any(marker in norm for marker in _SELF_CMDLINE_MARKERS):
+        return None
+    for pattern, host in _CMDLINE_HOST_PATTERNS:
+        if pattern in norm:
+            return host
+    return None
+
+
+def _detect_env_host(environ: dict[str, str] | None = None) -> str | None:
+    """严格会话级环境变量兜底：仅当进程链未能识别时启用。"""
+    env = os.environ if environ is None else environ
+    for key, host in _SESSION_ENV_HOSTS:
+        val = env.get(key)
+        if isinstance(val, str) and val.strip() and val.strip() not in ("0", "false", "no"):
+            return host
+    return None
+
+
+def _read_win32_cmdline(pid: int, kernel32, ntdll) -> str | None:
+    """通过 NtQueryInformationProcess + ReadProcessMemory 读取同用户进程命令行。"""
+    try:
+        from ctypes import wintypes
+
+        class _UNICODE_STRING(ctypes.Structure):
+            _fields_ = [
+                ("Length", wintypes.USHORT),
+                ("MaximumLength", wintypes.USHORT),
+                ("Buffer", ctypes.c_void_p),
+            ]
+
+        class _PROCESS_BASIC_INFORMATION(ctypes.Structure):
+            _fields_ = [
+                ("Reserved1", ctypes.c_void_p),
+                ("PebBaseAddress", ctypes.c_void_p),
+                ("Reserved2", ctypes.c_void_p * 2),
+                ("UniqueProcessId", ctypes.c_void_p),
+                ("Reserved3", ctypes.c_void_p),
+            ]
+
+        # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+        handle = kernel32.OpenProcess(0x0410, False, pid)
+        if not handle:
+            return None
+        try:
+            pbi = _PROCESS_BASIC_INFORMATION()
+            ret_len = wintypes.ULONG(0)
+            status = ntdll.NtQueryInformationProcess(
+                handle, 0, ctypes.byref(pbi), ctypes.sizeof(pbi), ctypes.byref(ret_len)
+            )
+            if status != 0 or not pbi.PebBaseAddress:
+                return None
+
+            is_64 = ctypes.sizeof(ctypes.c_void_p) == 8
+            params_off = 0x20 if is_64 else 0x10
+            cmdline_off = 0x70 if is_64 else 0x40
+
+            proc_params = ctypes.c_void_p()
+            read = ctypes.c_size_t(0)
+            if not kernel32.ReadProcessMemory(
+                handle,
+                pbi.PebBaseAddress + params_off,
+                ctypes.byref(proc_params),
+                ctypes.sizeof(proc_params),
+                ctypes.byref(read),
+            ) or not proc_params.value:
+                return None
+
+            us = _UNICODE_STRING()
+            if not kernel32.ReadProcessMemory(
+                handle,
+                proc_params.value + cmdline_off,
+                ctypes.byref(us),
+                ctypes.sizeof(us),
+                ctypes.byref(read),
+            ):
+                return None
+            if not us.Length or not us.Buffer or us.Length > 32768:
+                return None
+
+            buf = ctypes.create_unicode_buffer(us.Length // 2 + 1)
+            if not kernel32.ReadProcessMemory(
+                handle, us.Buffer, buf, us.Length, ctypes.byref(read)
+            ):
+                return None
+            return buf.value
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+def _ancestor_processes(
+    pid: int | None = None,
+    max_depth: int = 12,
+) -> list[tuple[str, str | None]]:
+    """通过 Win32 CreateToolhelp32Snapshot 枚举祖先进程 (exe, cmdline_if_needed)。
+
+    仅对通用外壳进程（node/python/chatgpt/language_server 等）读取命令行，
+    失败静默返回 None，绝不阻塞主流程。
+    """
+    if sys.platform != "win32":
+        return []
+    try:
+        from ctypes import wintypes
+
+        class _PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", wintypes.LONG),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", wintypes.WCHAR * 260),
+            ]
+
+        th32cs_snapprocess = 0x00000002
+        invalid_handle = ctypes.c_void_p(-1).value
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+
+        kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+        kernel32.Process32FirstW.restype = wintypes.BOOL
+        kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+        kernel32.Process32NextW.restype = wintypes.BOOL
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.ReadProcessMemory.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_size_t),
+        ]
+        kernel32.ReadProcessMemory.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        ntdll.NtQueryInformationProcess.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.ULONG,
+            ctypes.POINTER(wintypes.ULONG),
+        ]
+        ntdll.NtQueryInformationProcess.restype = ctypes.c_long
+
+        snap = kernel32.CreateToolhelp32Snapshot(th32cs_snapprocess, 0)
+        if not snap or snap == invalid_handle:
+            return []
+
+        parent_map: dict[int, tuple[int, str]] = {}
+        try:
+            entry = _PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
+            ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                parent_map[int(entry.th32ProcessID)] = (
+                    int(entry.th32ParentProcessID),
+                    str(entry.szExeFile),
+                )
+                ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snap)
+
+        cur = os.getpid() if pid is None else pid
+        seen: set[int] = {cur}
+        ancestors: list[tuple[str, str | None]] = []
+        for _ in range(max_depth):
+            info = parent_map.get(cur)
+            if info is None:
+                break
+            ppid, _ = info
+            if ppid <= 0 or ppid in seen:
+                break
+            seen.add(ppid)
+            pinfo = parent_map.get(ppid)
+            if pinfo is None:
+                break
+            exe = pinfo[1]
+            cmd = (
+                _read_win32_cmdline(ppid, kernel32, ntdll)
+                if _exe_stem(exe) in _CMDLINE_INSPECT_EXES
+                else None
+            )
+            ancestors.append((exe, cmd))
+            cur = ppid
+        return ancestors
+    except Exception:
+        return []
+
+
+def detect_host_agent(
+    ancestors: list[str] | list[tuple[str, str | None]] | None = None,
+    environ: dict[str, str] | None = None,
+) -> str | None:
+    """由近及远识别真实宿主规范 ID：祖先进程名 → 解释器入口包名 → 会话级环境变量兜底。"""
+    # ZAP（ZWSOFT Agent Platform）内置引擎会嵌套 goose 子进程，若检测到 ZAP 专属环境变量
+    # 或祖先链中出现 ZAP 主程序，优先归为 zap 避免被内嵌引擎抢走。
+    if ancestors is None or environ is not None:
+        env = os.environ if environ is None else environ
+        if env.get("ZAP_PYTHON_PROFILE") or env.get("ZAP_PYTHON_RESOURCES"):
+            return "zap"
+
+    raw_chain = _ancestor_processes() if ancestors is None else ancestors
+    first_hit: str | None = None
+    for item in raw_chain:
+        if isinstance(item, tuple):
+            exe, cmdline = item
+        else:
+            exe, cmdline = item, None
+        host = _match_process_host(exe)
+        if host is None and _exe_stem(exe) in _CMDLINE_INSPECT_EXES:
+            host = _match_cmdline_host(cmdline)
+        if host == "zap":
+            return "zap"
+        if first_hit is None and host is not None:
+            first_hit = host
+    if first_hit is not None:
+        return first_hit
+    if ancestors is None or environ is not None:
+        return _detect_env_host(environ)
+    return None

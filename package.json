@@ -13,6 +13,8 @@
     "lib/",
     "tools.json",
     "runtime/zwcad2d/**/*.py",
+    "runtime/zwcad2d/upstream/zrx/*.zrx",
+    "runtime/zwcad2d/upstream/UPSTREAM.json",
     "pyproject.toml",
     "README.md",
     "LICENSE",

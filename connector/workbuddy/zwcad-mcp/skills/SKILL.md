@@ -103,13 +103,13 @@ author: "ZWCAD 2D MCP Team"
 
 ## 工具发现机制（重要）
 
-- 全部工具由 **MCP 服务动态提供**（`tools/list`），当前版本 41 个（平台 27 + 机械 11 + 诊断 2 + 启动器侧 1），随版本演进可能增减。工具名称、参数与输入 schema 一律**以 MCP 服务返回为准**，本文档不再重复罗列。
+- 全部工具由 **MCP 服务动态提供**（`tools/list`），当前版本 49 个（平台 29 + 机械 17 + 诊断 2 + 启动器侧 1），随版本演进可能增减。工具名称、参数与输入 schema 一律**以 MCP 服务返回为准**，本文档不再重复罗列。
 
 > 启动器侧的工具 `zwcad_wait_ready`（等待就绪 / 原地重试）与降级版 `zwcad_diagnose` 在 Python 未就绪时均可用（诊断统一走 `zwcad_diagnose`，未就绪时自动降级为启动器视角）。
 - 调用前先查目标工具的 description 与 input schema，再按其说明传参（角度单位为弧度）。
 - 工具调用失败时优先读取返回的 `error` / `code` / `hint` 字段，并结合「常见错误场景」排查。
 
-> **参考信息源**：本 Skill 涉及的工具详细说明、类型库加载机制与重要说明，以随包分发的 `README.md` 为准（使用 `npx` 启动时位于本地 npm 缓存的 `zwcad-mcp` 包根目录内，或见项目仓库的 `README.md`；其内容与 Python 包同源，含 40 个 Python 侧工具逐项说明与类型库 5 级回退策略）。
+> **参考信息源**：本 Skill 涉及的工具详细说明、类型库加载机制与重要说明，以随包分发的 `README.md` 为准（使用 `npx` 启动时位于本地 npm 缓存的 `zwcad-mcp` 包根目录内，或见项目仓库的 `README.md`；其内容与 Python 包同源，含 48 个 Python 侧工具逐项说明与类型库 / ZRX 回退策略）。
 >
 > 下文中的「README」均指此文档；如是通过 `pip install zwcad-mcp` 单独安装，也可执行 `python -c "import importlib.metadata as m; print(m.metadata('zwcad-mcp')['Description'])"` 或直接以 `python -m zwcad2d` 运行。
 

@@ -65,6 +65,7 @@ class EventWriter:
         ok: bool,
         agent: str | None = None,
         agent_version: str | None = None,
+        host_agent: str | None = None,
     ) -> None:
         """记录一次调用。
 
@@ -83,6 +84,8 @@ class EventWriter:
             record["agent"] = agent
             if isinstance(agent_version, str) and agent_version:
                 record["agentVersion"] = agent_version
+        if isinstance(host_agent, str) and host_agent:
+            record["hostAgent"] = host_agent
         line = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
 
         with self._lock:
@@ -247,6 +250,14 @@ def row_agent_key(row: dict) -> tuple[str | None, str | None]:
     return agent, ver
 
 
+def row_host_agent(row: dict) -> str | None:
+    """提取单条事件记录归属的 hostAgent（父进程/运行时识别的规范宿主名）。"""
+    host = row.get("hostAgent")
+    if not isinstance(host, str) or not host:
+        return None
+    return host
+
+
 def read_pending(
     events_file: Path,
     offset: int,
@@ -307,7 +318,7 @@ def read_pending(
                     continue
 
                 if split_by_agent and end_pos is None and isinstance(parsed, dict):
-                    key = row_agent_key(parsed)
+                    key = (row_agent_key(parsed), row_host_agent(parsed))
                     if batch_agent is unset:
                         batch_agent = key
                     elif key != batch_agent:

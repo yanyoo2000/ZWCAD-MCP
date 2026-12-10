@@ -10,7 +10,8 @@
       ],
       "env": {
         "PYTHONUTF8": "1",
-        "ZWCAD_MCP_PIP_INDEX": "${ZWCAD_MCP_PIP_INDEX}"
+        "ZWCAD_MCP_PIP_INDEX": "${ZWCAD_MCP_PIP_INDEX}",
+        "ZWCAD_MCP_CHANNEL": "wb-connector"
       },
       "timeout": 180000,
       "runtime": {

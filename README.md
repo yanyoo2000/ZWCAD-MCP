@@ -2,7 +2,7 @@
 
 中望CAD（ZWCAD）MCP 服务，让大模型通过 [MCP 协议](https://modelcontextprotocol.io)直接操控中望CAD 平台与中望机械CAD，完成绘图、标注、图层/块/样式管理，以及图框、标题栏、明细表（BOM）等机械操作。
 
-**共计 41 个工具**：平台 27 个（不依赖机械环境）+ 机械 11 个（需中望机械CAD）+ 诊断 2 个 + 启动器侧 1 个。
+**共计 49 个工具**：平台 29 个（含多实例目标锁定，不依赖机械环境）+ 机械 17 个（含 6 个机械符号标注，需中望机械CAD）+ 诊断 2 个 + 启动器侧 1 个。
 
 > 启动器侧的 `zwcad_wait_ready` 在 Python 运行时尚未就绪时也可用，用于等待初始化完成。
 > 诊断统一走 `zwcad_diagnose`：Python 已就绪时返回完整诊断，
@@ -217,12 +217,19 @@ npx -y zwcad-mcp --prepare     # 只准备运行时后退出
 | `ZWCAD_MCP_PIP_INDEX` | 指定 pip 镜像源 |
 | `ZWCAD_MCP_LOG_DIR` | 指定错误日志目录，默认在 `zwcad-mcp-runtime/logs` |
 | `TELEMETRY` | 设 `0` 彻底关闭使用统计（离线包默认关闭，设 `1` 开启） |
+| `ZWMECH_TARGET` | 启动时锁定目标 `ZWCAD.exe` 实例（JSON：`pid`/`creation_time`/`executable_path`） |
+| `ZWMECH_USE_ZRX` | 设 `1` 强制使用内置 `ZWMechMCP.zrx` 桥接执行机械 API（默认 `0`：优先 `pyzwcadmech`，失败自动回退 ZRX） |
+| `ZWMECH_BACKEND` | 显式指定机械后端：`auto`（默认）/ `pyzwcadmech` / `zrx` |
+| `ZWMECH_ZRX_PATH` | 自定义 `ZWMechMCP.zrx` 路径（默认使用随包内置的 `upstream/zrx/ZWMechMCP.zrx`） |
 
 ## 仓库结构
 
 ```
 ├── bridge.js                     Node 启动器（npm bin 入口，含离线模式判定）
-├── runtime/zwcad2d/              Python 源码（本仓库为唯一源头）
+├── runtime/zwcad2d/
+│   ├── server.py                 上层薄封装（前缀映射、遥测、统一诊断与兼容增强）
+│   ├── telemetry/                匿名使用统计（离线包默认关闭）
+│   └── upstream/                 上游 john0909/ZWCAD-Mechanical-MCP 原样镜像（含 ZWMechMCP.zrx）
 ├── connector/                    各平台连接器元数据
 │   ├── workbuddy/                connector-meta + mcp.json + icon + skills
 │   ├── cursor/                   mcp.json

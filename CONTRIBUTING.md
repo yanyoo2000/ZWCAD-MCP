@@ -33,7 +33,9 @@ node bridge.js --prepare
 │   ├── proxy.js           代理层：握手、转发、代理工具
 │   └── errorlog.js        本地错误日志
 ├── runtime/zwcad2d/       Python 源码（本仓库为唯一源头）
-│   └── server.py          MCP 服务与 40 个工具的实现
+│   ├── server.py          MCP 服务与 48 个工具的实现（上层薄封装）
+│   ├── telemetry/         匿名使用统计
+│   └── upstream/          上游 ZWCAD-Mechanical-MCP 原样镜像（同步不手改）
 ├── tools.json             ★ 从 Python 导出的工具清单（见下方「必须重新导出」）
 ├── connector/             各平台连接器元数据
 │   ├── workbuddy/         有发布审核流程，需要打成 zip 上传

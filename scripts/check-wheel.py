@@ -28,6 +28,13 @@ REQUIRED_FILES = [
     'zwcad2d/__init__.py',
     'zwcad2d/__main__.py',
     'zwcad2d/server.py',
+    'zwcad2d/upstream/__init__.py',
+    'zwcad2d/upstream/server.py',
+    'zwcad2d/upstream/mechanical_backend.py',
+    'zwcad2d/upstream/process_binding.py',
+    'zwcad2d/upstream/mech_symbols.py',
+    'zwcad2d/upstream/zrx/ZWMechMCP.zrx',
+    'zwcad2d/upstream/UPSTREAM.json',
 ]
 
 missing = [f for f in REQUIRED_FILES if f not in names]
