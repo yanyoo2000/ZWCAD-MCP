@@ -14,17 +14,26 @@ on:
   push:
     tags:
       - 'v*'
+  # 支持从指定 tag 单独补发 PyPI（用于 npm/Release 已成功、仅 PyPI 失败时的断点续发）
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要补发到 PyPI 的 tag（例如 v1.5.1）'
+        required: true
+        type: string
 
 jobs:
   # 复用 ci.yml 的校验流程：只有它全绿才继续发布。
   # 这样打 tag 时不会绕过任何检查。
   ci:
     name: 复用 CI 校验
+    if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
   npm:
     name: 发布到 npm
     needs: ci
+    if: github.event_name == 'push'
     runs-on: windows-latest
     # 声明 environment 才会出现在仓库首页的 Deployments 里。
     # 纯展示用途，不要给它加保护规则（审批/等待），否则发布会卡住等人。
@@ -54,6 +63,11 @@ jobs:
     # 此时 PyPI 再失败，仍然是「npm 已发、PyPI 未发」。
     # 真实收益是顺序确定：从 CI 结论能一眼看出卡在哪个渠道。
     needs: [ci, npm]
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'push' && needs.ci.result == 'success' && needs.npm.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+      )
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -66,6 +80,8 @@ jobs:
       id-token: write # Trusted Publishing，无需 API token
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - uses: actions/setup-python@v5
         with:
@@ -79,7 +95,8 @@ jobs:
       - name: 校验产物版本与 tag 一致
         shell: bash
         run: |
-          TAG="${GITHUB_REF#refs/tags/v}"
+          REF_TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          TAG="${REF_TAG#v}"
           WHEEL=$(ls dist/*.whl | head -1)
           echo "tag=$TAG wheel=$WHEEL"
           case "$WHEEL" in
@@ -89,12 +106,16 @@ jobs:
 
       # 用 PyPI 的 OIDC 受信发布，不需要在仓库里存 API token。
       # 需要在 PyPI 项目设置里配置：本仓库 + 本 workflow 文件名。
+      # 关闭 PEP 740 attestations 以避免 rekor.sigstore.dev 偶发 500 阻断正常发包。
       - name: 发布
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: false
 
   offline:
     name: 构建离线包并发布 Release
     needs: ci
+    if: github.event_name == 'push'
     runs-on: windows-latest
     environment:
       name: release
