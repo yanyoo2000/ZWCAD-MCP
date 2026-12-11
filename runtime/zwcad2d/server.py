@@ -17,6 +17,7 @@ from __future__ import annotations
 import functools
 import importlib.util
 import inspect
+import json
 import logging
 import os
 import re
@@ -25,9 +26,15 @@ import threading
 import time
 from pathlib import Path
 
-import pythoncom
 from fastmcp import FastMCP
-from pyzwcad import ZwCAD
+from fastmcp.tools.tool import FunctionTool
+
+if sys.platform == "win32":
+    import pythoncom
+    from pyzwcad import ZwCAD
+else:
+    pythoncom = None  # type: ignore[assignment]
+    ZwCAD = None  # type: ignore[assignment]
 
 logging.basicConfig(
     stream=sys.stderr,
@@ -36,19 +43,22 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-try:
-    pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
-except Exception:
-    pass
+if pythoncom is not None:
+    try:
+        pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
+    except Exception:
+        pass
 
 # 先让普通 ZWCAD COM 包装仅在内存中生成，避免某些中文版类型库触发
 # comtypes 的 mbcs 磁盘缓存解码错误。
-try:
-    import comtypes.client
+comtypes = None  # type: ignore[assignment]
+if sys.platform == "win32":
+    try:
+        import comtypes.client
 
-    comtypes.client.gen_dir = None
-except Exception:
-    comtypes = None  # type: ignore[assignment]
+        comtypes.client.gen_dir = None
+    except Exception:
+        comtypes = None  # type: ignore[assignment]
 
 # 将 upstream/ 加入 sys.path，保持上游模块内裸 import 与子进程探测零修改可用
 _UPSTREAM_DIR = str(Path(__file__).resolve().parent / "upstream")
@@ -56,9 +66,15 @@ if _UPSTREAM_DIR not in sys.path:
     sys.path.insert(0, _UPSTREAM_DIR)
 
 from . import __version__  # noqa: E402
-import mechanical_backend as _mb  # noqa: E402
-import process_binding as _pb  # noqa: E402
-from .upstream import server as _up  # noqa: E402
+
+if sys.platform == "win32":
+    import mechanical_backend as _mb  # noqa: E402
+    import process_binding as _pb  # noqa: E402
+    from .upstream import server as _up  # noqa: E402
+else:
+    _mb = None  # type: ignore[assignment]
+    _pb = None  # type: ignore[assignment]
+    _up = None  # type: ignore[assignment]
 
 
 # 渠道标识，用于统计区分用户从哪条路装到的。
@@ -82,8 +98,19 @@ def _detect_channel() -> str:
 
 _TELEMETRY_CHANNEL = _detect_channel()
 
-# 把版本号传给 FastMCP，让客户端 initialize 响应里的 serverInfo.version 反映真实版本。
-mcp = FastMCP(name="ZWCAD-2D MCP Server", version=__version__)
+_SERVER_INSTRUCTIONS = (
+    "本 MCP 服务仅支持在 Windows 上运行，核心绘图、查询与标注工具均依赖本机已安装并启动 Windows 版中望 CAD（ZWCAD）。\n"
+    "开始操作前建议先用 zwcad_diagnose、zwcad_get_capabilities 或 zwcad_list_processes 核查环境与实例状态（首次安装 Python 运行时可先调用 zwcad_wait_ready）：\n"
+    "- 若返回 code=CAD_NOT_INSTALLED / CAD_COM_NOT_REGISTERED（hard_blocker=true），属于硬阻断，请立即停止调用操作型工具并告知用户先安装中望 CAD。\n"
+    "- 若返回 code=CAD_NOT_RUNNING（本机已安装但未启动），可先调用 zwcad_launch_cad 拉起 ZWCAD 并新建/打开图纸。"
+)
+
+# 把版本号与全局运行说明传给 FastMCP，让客户端 initialize 响应反映真实版本与前置依赖。
+mcp = FastMCP(
+    name="ZWCAD-2D MCP Server",
+    version=__version__,
+    instructions=_SERVER_INSTRUCTIONS,
+)
 
 # 使用统计中间件挂在我们的 mcp 上，统一采集带 zwcad_* 前缀的公开工具名。
 from . import telemetry  # noqa: E402
@@ -99,8 +126,8 @@ except Exception as exc:  # noqa: BLE001
 # ============================================================
 
 _call_ctx = threading.local()
-_mechanical_backend = _up._mechanical_backend
-_target_manager = _up._target_manager
+_mechanical_backend = _up._mechanical_backend if _up is not None else None
+_target_manager = _up._target_manager if _up is not None else None
 
 
 def _make_cad_connection(create_if_not_exists: bool = False):
@@ -198,17 +225,229 @@ def reset_cad_connection():
     _up._styles_base_path_cache = None
 
 
-# 将安全连接入口注入上游模块，防止上游异常回退或 recheck_unavailable 越权拉起 CAD
-_up.get_cad_connection = get_cad_connection
-_up.reset_cad_connection = reset_cad_connection
-_up._make_cad_connection = _make_cad_connection
-_up.ZwCAD = lambda *a, **kw: ZwCAD(create_if_not_exists=False, **kw)
-_mechanical_backend._active_app = lambda: _make_cad_connection(create_if_not_exists=False).app
+_ORIG_UP_ERR = _up._err if _up is not None else None
 
 
-# ============================================================
-# 少量本地兼容辅助（集中维护，不改上游源码）
-# ============================================================
+def _probe_zwcad_installation() -> dict:
+    """轻量探测本机 Windows 下 ZWCAD 安装与 COM 注册状态（只读注册表与常见目录，耗时数毫秒）。"""
+    if sys.platform != "win32":
+        return {
+            "supported": False,
+            "com_registered": False,
+            "curver": None,
+            "com_server_path": None,
+            "com_server_exists": False,
+            "install_dirs": [],
+            "installed": False,
+            "com_ready": False,
+        }
+
+    try:
+        import winreg
+    except ImportError:
+        winreg = None
+
+    def _read_reg_default(hive, subkey: str) -> str | None:
+        if winreg is None:
+            return None
+        try:
+            with winreg.OpenKey(hive, subkey) as key:
+                val, _ = winreg.QueryValueEx(key, "")
+                return str(val).strip() if val is not None else None
+        except OSError:
+            return None
+
+    clsid = _read_reg_default(winreg.HKEY_CLASSES_ROOT, r"ZWCAD.Application\CLSID") if winreg else None
+    curver = _read_reg_default(winreg.HKEY_CLASSES_ROOT, r"ZWCAD.Application\CurVer") if winreg else None
+    if not clsid and curver:
+        clsid = _read_reg_default(winreg.HKEY_CLASSES_ROOT, rf"{curver}\CLSID")
+
+    com_server_path = None
+    com_server_exists = False
+    if clsid and winreg:
+        raw_cmd = _read_reg_default(winreg.HKEY_CLASSES_ROOT, rf"CLSID\{clsid}\LocalServer32")
+        if raw_cmd:
+            cleaned = raw_cmd.strip()
+            if cleaned.startswith('"') and '"' in cleaned[1:]:
+                exe_path = cleaned[1:cleaned.index('"', 1)]
+            else:
+                exe_path = re.split(r"\s+/", cleaned, maxsplit=1)[0].strip()
+            com_server_path = exe_path or None
+            if com_server_path:
+                com_server_exists = os.path.isfile(com_server_path)
+
+    install_dirs: list[str] = []
+    seen_dirs: set[str] = set()
+
+    def _add_dir(path_str: str | None) -> None:
+        if not path_str:
+            return
+        norm = os.path.normcase(os.path.normpath(path_str))
+        if norm not in seen_dirs and os.path.isdir(path_str):
+            seen_dirs.add(norm)
+            install_dirs.append(path_str)
+
+    if winreg is not None:
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            for base in (r"SOFTWARE\ZWSOFT", r"SOFTWARE\WOW6432Node\ZWSOFT"):
+                for prod in ("ZWCAD", "ZWCADM"):
+                    sub = rf"{base}\{prod}"
+                    try:
+                        with winreg.OpenKey(hive, sub) as key:
+                            idx = 0
+                            while idx < 32:
+                                try:
+                                    ver_name = winreg.EnumKey(key, idx)
+                                    idx += 1
+                                except OSError:
+                                    break
+                                if ver_name.upper() == "ZRX":
+                                    continue
+                                try:
+                                    with winreg.OpenKey(key, ver_name) as vk:
+                                        for val_name in ("Location", "InstallPath", "Path", "CurDir"):
+                                            try:
+                                                v, _ = winreg.QueryValueEx(vk, val_name)
+                                                if isinstance(v, str) and v.strip():
+                                                    _add_dir(v.strip())
+                                            except OSError:
+                                                pass
+                                except OSError:
+                                    pass
+                    except OSError:
+                        pass
+
+    for env_key in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(env_key)
+        if not root:
+            continue
+        zw_root = os.path.join(root, "ZWSOFT")
+        if not os.path.isdir(zw_root):
+            continue
+        try:
+            for entry in os.listdir(zw_root):
+                if "zwcad" not in entry.lower():
+                    continue
+                cand = os.path.join(zw_root, entry)
+                if os.path.isfile(os.path.join(cand, "ZWCAD.exe")) or os.path.isfile(
+                    os.path.join(cand, "ZWCADM.exe")
+                ):
+                    _add_dir(cand)
+        except OSError:
+            pass
+
+    if com_server_exists and com_server_path:
+        _add_dir(os.path.dirname(com_server_path))
+
+    com_registered = bool(clsid)
+    installed = com_registered or len(install_dirs) > 0
+    com_ready = com_registered and (com_server_path is None or com_server_exists)
+    return {
+        "supported": True,
+        "com_registered": com_registered,
+        "curver": curver,
+        "com_server_path": com_server_path,
+        "com_server_exists": com_server_exists,
+        "install_dirs": install_dirs,
+        "installed": installed,
+        "com_ready": com_ready,
+    }
+
+
+def _classify_cad_error(e: Exception) -> tuple[str | None, dict | None]:
+    """判定异常是否属于 ZWCAD 未安装 / COM 未注册 / 未启动。"""
+    err_str = str(e)
+    low = err_str.lower()
+
+    is_class_unregistered = (
+        "-2147221005" in err_str
+        or "-2147221164" in err_str
+        or "无效的类字符串" in err_str
+        or "invalid class string" in low
+        or "没有注册类" in err_str
+        or "class not registered" in low
+    )
+    is_not_running = (
+        "-2147221021" in err_str
+        or "操作无法使用" in err_str
+        or "operation unavailable" in low
+        or "mk_e_unavailable" in low
+        or "no active" in low
+        or "zwcad is not running" in low
+        or "未运行" in err_str
+        or "启动超时" in err_str
+        or "targeterror" in low
+    )
+
+    if not (is_class_unregistered or is_not_running):
+        return None, None
+
+    install_info = _probe_zwcad_installation()
+    if not install_info.get("supported", True):
+        return "PLATFORM_UNSUPPORTED", install_info
+    if is_class_unregistered or not install_info.get("com_registered"):
+        if install_info.get("install_dirs"):
+            return "CAD_COM_NOT_REGISTERED", install_info
+        return "CAD_NOT_INSTALLED", install_info
+    if not install_info.get("com_ready"):
+        return "CAD_COM_NOT_REGISTERED", install_info
+    if is_not_running:
+        return "CAD_NOT_RUNNING", install_info
+    return None, install_info
+
+
+def _build_cad_blocker_error(action: str, err_str: str, cad_code: str, install_info: dict) -> dict:
+    """构建带清晰阻断语义与可落地建议的结构化错误。"""
+    if cad_code == "PLATFORM_UNSUPPORTED":
+        return {
+            "error": f"{action}失败：当前系统不支持（仅支持 Windows 电脑上的中望 CAD）",
+            "code": "PLATFORM_UNSUPPORTED",
+            "hard_blocker": True,
+            "retryable": False,
+            "hint": "本产品仅支持 Windows 电脑（需搭配 Windows 版 ZWCAD），请勿重试并直接告知用户。",
+        }
+    if cad_code == "CAD_NOT_INSTALLED":
+        return {
+            "error": (
+                f"{action}失败：硬阻断 — 本机未安装 Windows 版中望 CAD（ZWCAD），"
+                f"ZWCAD.Application COM 组件未注册（{err_str}）"
+            ),
+            "code": "CAD_NOT_INSTALLED",
+            "hard_blocker": True,
+            "retryable": False,
+            "hint": (
+                "硬阻断：本机未安装中望 CAD（ZWCAD）。请勿继续重试任何绘图、查询或 zwcad_launch_cad 工具，"
+                "也无需绕行排查注册表，直接告知用户先下载安装 Windows 版中望 CAD：https://www.zwsoft.cn/product/zwcad"
+            ),
+            "installation": install_info,
+        }
+    if cad_code == "CAD_COM_NOT_REGISTERED":
+        return {
+            "error": (
+                f"{action}失败：硬阻断 — 检测到本机 ZWCAD 安装目录，"
+                f"但 ZWCAD.Application COM 组件未正确注册或可执行文件缺失（{err_str}）"
+            ),
+            "code": "CAD_COM_NOT_REGISTERED",
+            "hard_blocker": True,
+            "retryable": False,
+            "hint": (
+                "硬阻断：ZWCAD COM 组件未注册，无法自动拉起。"
+                "请停止重试并告知用户：以管理员身份启动一次中望 CAD 或执行修复安装后再重连。"
+            ),
+            "installation": install_info,
+        }
+    return {
+        "error": f"{action}失败：本机已安装中望 CAD（ZWCAD），但当前未启动或暂无活动连接（{err_str}）",
+        "code": "CAD_NOT_RUNNING",
+        "hard_blocker": False,
+        "retryable": True,
+        "hint": (
+            "本机已安装 ZWCAD 但当前未运行（非图纸为空）。"
+            "请先调用 zwcad_launch_cad(create_new_drawing=true) 启动或连接 ZWCAD，再重试当前操作。"
+        ),
+        "installation": install_info,
+    }
+
 
 def _ok(message: str | None = None, **data) -> dict:
     if message:
@@ -217,10 +456,27 @@ def _ok(message: str | None = None, **data) -> dict:
 
 
 def _err(action: str, e: Exception) -> dict:
-    res = _up._err(action, e)
-    if isinstance(res, dict) and isinstance(res.get("hint"), str):
-        res["hint"] = _rewrite_tool_refs(res["hint"])
-    return res
+    cad_code, install_info = _classify_cad_error(e)
+    if cad_code and install_info is not None:
+        logger.error("tool_error action=%s code=%s error=%s", action, cad_code, str(e))
+        return _build_cad_blocker_error(action, str(e), cad_code, install_info)
+
+    if _ORIG_UP_ERR is not None:
+        res = _ORIG_UP_ERR(action, e)
+        if isinstance(res, dict) and isinstance(res.get("hint"), str):
+            res["hint"] = _rewrite_tool_refs(res["hint"])
+        return res
+    return {"error": f"{action}失败: {e}", "code": "OPERATION_ERROR"}
+
+
+# 将安全连接入口与统一错误分类注入上游模块，防止上游越权拉起 CAD 或漏掉未安装错误分类
+if _up is not None and _mechanical_backend is not None:
+    _up.get_cad_connection = get_cad_connection
+    _up.reset_cad_connection = reset_cad_connection
+    _up._make_cad_connection = _make_cad_connection
+    _up.ZwCAD = lambda *a, **kw: ZwCAD(create_if_not_exists=False, **kw)
+    _up._err = _err
+    _mechanical_backend._active_app = lambda: _make_cad_connection(create_if_not_exists=False).app
 
 
 def _document_info(doc) -> dict:
@@ -644,6 +900,61 @@ def _wrap_mechanical_tool(upstream_name: str, upstream_fn):
     return wrapped
 
 
+def _wrap_list_zwcad_processes(upstream_fn):
+    @functools.wraps(upstream_fn)
+    def wrapped() -> dict:
+        res = _rewrite_result_hints(upstream_fn())
+        if not isinstance(res, dict):
+            return res
+        processes = res.get("processes")
+        if isinstance(processes, list) and len(processes) == 0:
+            install_info = _probe_zwcad_installation()
+            res["installation"] = install_info
+            if not install_info.get("supported", True):
+                res["status"] = "platform_unsupported"
+                res["hard_blocker"] = True
+                res["msg"] = "当前系统不支持（仅支持 Windows 上的中望 CAD），ZWCAD 实例数为 0"
+            elif not install_info.get("com_registered"):
+                code = "CAD_COM_NOT_REGISTERED" if install_info.get("install_dirs") else "CAD_NOT_INSTALLED"
+                res["status"] = "com_not_registered" if code == "CAD_COM_NOT_REGISTERED" else "not_installed"
+                res["code"] = code
+                res["hard_blocker"] = True
+                res["msg"] = (
+                    "硬阻断：本机未安装 Windows 版中望 CAD（ZWCAD），无法运行任何 ZWCAD 实例"
+                    if code == "CAD_NOT_INSTALLED"
+                    else "硬阻断：检测到 ZWCAD 目录但 COM 组件未注册，运行实例为 0"
+                )
+            elif not install_info.get("com_ready"):
+                res["status"] = "com_not_registered"
+                res["code"] = "CAD_COM_NOT_REGISTERED"
+                res["hard_blocker"] = True
+                res["msg"] = "硬阻断：ZWCAD COM 可执行文件缺失，请修复安装 ZWCAD"
+            else:
+                res["status"] = "not_running"
+                res["hard_blocker"] = False
+                res["msg"] = "本机已安装中望 CAD（ZWCAD），当前有 0 个正在运行的实例（可调用 zwcad_launch_cad 启动）"
+        return res
+
+    wrapped.__doc__ = (
+        "列出当前运行的 ZWCAD（中望 CAD）实例进程（pid/creation_time/executable_path/caption）"
+        "与本机 ZWCAD 安装状态，供 zwcad_set_target 选择与环境可用性检查。"
+        "只读操作，无需提前启动 ZWCAD。"
+    )
+    return wrapped
+
+
+_READONLY_PROBE_TOOLS = frozenset({"list_zwcad_processes", "mech_diagnose"})
+_PREREQ_PLATFORM_SUFFIX = (
+    "\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；"
+    "若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。"
+)
+_PREREQ_MECH_SUFFIX = (
+    "\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；"
+    "若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。"
+)
+_PREREQ_PROBE_SUFFIX = "（无需提前启动 ZWCAD，可用于排查环境与可用性）。"
+
+
 _CUSTOM_WRAPPERS = {
     "manage_document": _wrap_manage_document,
     "manage_view": _wrap_manage_view,
@@ -652,11 +963,92 @@ _CUSTOM_WRAPPERS = {
     "get_objects_in_model": _wrap_get_objects_in_model,
     "get_app_info": _wrap_get_app_info,
     "mech_doc": _wrap_mech_doc,
+    "list_zwcad_processes": _wrap_list_zwcad_processes,
 }
 
 
-def _register_upstream_tools() -> tuple[int, int]:
-    """遍历 upstream.mcp 注册的全部工具，按前缀映射挂载到本仓 mcp。"""
+def _non_windows_unsupported_result(tool_name: str) -> dict:
+    return {
+        "error": (
+            f"无法执行「{tool_name}」：当前系统为 {sys.platform}，"
+            "中望CAD MCP（ZWCAD-MCP）目前仅支持在 Windows 电脑上搭配 Windows 版中望 CAD 运行。"
+        ),
+        "code": "PLATFORM_UNSUPPORTED",
+        "hard_blocker": True,
+        "retryable": False,
+        "hint": "请勿尝试重连、安装依赖或继续重试，直接告知用户本产品当前仅支持 Windows 电脑。",
+    }
+
+
+def _load_manifest_for_non_windows() -> list[dict]:
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "tools.json"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "tools.json")
+    for p in candidates:
+        try:
+            if p.is_file():
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(data, list):
+                    return data
+        except Exception:
+            pass
+    return []
+
+
+def _register_upstream_tools(
+    target_mcp: FastMCP | None = None,
+    update_globals: bool = True,
+) -> tuple[int, int]:
+    """遍历 upstream.mcp 注册的全部工具（非 Windows 下注册跨平台占位壳以保持可读报错与遥测）。"""
+    dest_mcp = mcp if target_mcp is None else target_mcp
+    if _up is None:
+        platform_count = 0
+        mech_count = 0
+        local_builtin = {"zwcad_launch_cad", "zwcad_get_capabilities", "zwcad_diagnose"}
+        manifest = _load_manifest_for_non_windows()
+        items = (
+            [t for t in manifest if isinstance(t, dict) and t.get("name") not in local_builtin]
+            if manifest
+            else [
+                {
+                    "name": pub,
+                    "description": "仅支持 Windows 系统搭配 Windows 版中望 CAD 运行。",
+                    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": True},
+                }
+                for pub in _UPSTREAM_TOOL_MAP.values()
+            ]
+        )
+        for item in items:
+            public_name = str(item["name"])
+            if public_name.startswith("zwcad_mech_"):
+                mech_count += 1
+            else:
+                platform_count += 1
+            desc = item.get("description") or "仅支持 Windows 系统搭配 Windows 版中望 CAD 运行。"
+            schema = item.get("inputSchema") or {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": True,
+            }
+
+            def _make_stub(tname: str):
+                def _stub(*args, **kwargs) -> dict:  # noqa: ARG001
+                    return _non_windows_unsupported_result(tname)
+
+                return _stub
+
+            tool = FunctionTool(
+                name=public_name,
+                description=desc,
+                fn=_make_stub(public_name),
+                parameters=schema,
+            )
+            dest_mcp.add_tool(tool)
+            if update_globals:
+                globals()[public_name] = tool
+        return platform_count, mech_count
+
     platform_count = 0
     mech_count = 0
     for up_name, up_tool in _up.mcp._tool_manager._tools.items():
@@ -677,8 +1069,16 @@ def _register_upstream_tools() -> tuple[int, int]:
 
         raw_doc = fn.__doc__ or up_tool.description
         desc = _rewrite_tool_refs(inspect.cleandoc(raw_doc) if raw_doc else None)
-        registered = mcp.tool(name=public_name, description=desc)(fn)
-        globals()[public_name] = registered
+        if desc and "[运行前提]" not in desc and "无需提前启动" not in desc:
+            if up_name in _READONLY_PROBE_TOOLS:
+                desc = desc + _PREREQ_PROBE_SUFFIX
+            elif is_mech:
+                desc = desc + _PREREQ_MECH_SUFFIX
+            else:
+                desc = desc + _PREREQ_PLATFORM_SUFFIX
+        registered = dest_mcp.tool(name=public_name, description=desc)(fn)
+        if update_globals:
+            globals()[public_name] = registered
     return platform_count, mech_count
 
 
@@ -694,13 +1094,14 @@ def zwcad_launch_cad(
     create_new_drawing: bool = False,
     wait_timeout: float = 30.0,
 ) -> dict:
-    """启动或连接 ZWCAD。
+    """启动或连接 ZWCAD（中望 CAD）。
 
     ZWCAD 未运行时主动拉起它，已运行时直接复用现有实例。
-    其它工具都要求 ZWCAD 已启动，本工具是唯一能在未启动时主动建立连接的入口。
+    其它操作型工具都要求 ZWCAD 已启动；若本机未安装 ZWCAD 会立即返回 CAD_NOT_INSTALLED，不会无意义等待超时。
 
     create_new_drawing: 启动后没有任何文档时，是否新建一张空白图纸。
     wait_timeout: 等待 ZWCAD COM 应用就绪的秒数，范围 1~120。
+    [运行前提] 仅支持 Windows 且本机已安装 Windows 版中望 CAD（ZWCAD）。
     """
     try:
         logger.info(
@@ -708,6 +1109,17 @@ def zwcad_launch_cad(
             create_new_drawing,
             wait_timeout,
         )
+        install_info = _probe_zwcad_installation()
+        if not install_info.get("supported", True):
+            return _build_cad_blocker_error(
+                "启动 ZWCAD", "非 Windows 平台", "PLATFORM_UNSUPPORTED", install_info
+            )
+        if not install_info.get("com_ready"):
+            cad_code = "CAD_COM_NOT_REGISTERED" if install_info.get("install_dirs") else "CAD_NOT_INSTALLED"
+            return _build_cad_blocker_error(
+                "启动 ZWCAD", "ZWCAD.Application COM 组件未注册或可执行文件缺失", cad_code, install_info
+            )
+
         timeout = max(1.0, min(float(wait_timeout), 120.0))
         deadline = time.monotonic() + timeout
         last_error = None
@@ -735,10 +1147,23 @@ def zwcad_launch_cad(
             except Exception as exc:
                 last_error = exc
                 reset_cad_connection()
+                cad_code, err_install = _classify_cad_error(exc)
+                if cad_code in ("PLATFORM_UNSUPPORTED", "CAD_NOT_INSTALLED", "CAD_COM_NOT_REGISTERED"):
+                    return _build_cad_blocker_error(
+                        "启动 ZWCAD", str(exc), cad_code, err_install or install_info
+                    )
                 if time.monotonic() >= deadline:
-                    raise TimeoutError(
-                        f"等待 ZWCAD 启动超时（{timeout:g} 秒）: {last_error}"
-                    ) from last_error
+                    return {
+                        "error": f"启动 ZWCAD失败：等待 ZWCAD 启动超时（{timeout:g} 秒）: {last_error}",
+                        "code": "CAD_LAUNCH_TIMEOUT",
+                        "hard_blocker": False,
+                        "retryable": True,
+                        "hint": (
+                            "本机已安装 ZWCAD，但在规定时间内未能通过 COM 拉起响应。"
+                            "请让用户在桌面手动启动 ZWCAD 并打开图纸（注意避免管理员权限不一致导致 COM 隔离），然后再重试。"
+                        ),
+                        "installation": install_info,
+                    }
                 time.sleep(0.5)
     except Exception as e:
         return _err("启动 ZWCAD", e)
@@ -752,11 +1177,28 @@ def _guess_product(*values) -> str:
 
 
 def _collect_zwcad_2d_capabilities(probe_cad: bool = True) -> dict:
-    platform = {"available": None, "error": None}
+    install_info = _probe_zwcad_installation()
+    platform: dict = {
+        "available": None,
+        "installed": install_info.get("installed", False),
+        "com_registered": install_info.get("com_registered", False),
+        "status": "unknown",
+        "hard_blocker": False,
+        "error": None,
+        "installation": install_info,
+    }
     active = {"product": None, "application": None, "version": None, "document": None}
     mech_connected: bool | None = None
 
-    if probe_cad:
+    if not install_info.get("supported", True):
+        platform.update({
+            "available": False,
+            "status": "platform_unsupported",
+            "hard_blocker": True,
+            "error": "当前系统不支持（仅支持 Windows 电脑上的中望 CAD）",
+        })
+        mech_connected = False
+    elif probe_cad:
         try:
             zcad_conn, mech_conn = get_cad_connection(require_mechanical=False)
             app = zcad_conn.app
@@ -767,6 +1209,10 @@ def _collect_zwcad_2d_capabilities(probe_cad: bool = True) -> dict:
             document = _safe_com_attr(doc, "Name")
             platform.update({
                 "available": True,
+                "installed": True,
+                "com_registered": True,
+                "status": "ready",
+                "hard_blocker": False,
                 "application": app_name,
                 "path": full_name,
                 "version": version,
@@ -784,16 +1230,55 @@ def _collect_zwcad_2d_capabilities(probe_cad: bool = True) -> dict:
                 "document": document,
             })
         except Exception as exc:
-            platform.update({"available": False, "error": str(exc)})
+            cad_code, _ = _classify_cad_error(exc)
+            if cad_code == "CAD_NOT_INSTALLED" or not install_info.get("installed"):
+                status = "not_installed"
+                hard_blocker = True
+            elif cad_code == "CAD_COM_NOT_REGISTERED" or not install_info.get("com_ready"):
+                status = "com_not_registered"
+                hard_blocker = True
+            elif _target_manager.mode == "pinned":
+                status = "target_lost"
+                hard_blocker = False
+            else:
+                status = "not_running"
+                hard_blocker = False
+            platform.update({
+                "available": False,
+                "status": status,
+                "hard_blocker": hard_blocker,
+                "error": str(exc),
+            })
             mech_connected = False
+    else:
+        if not install_info.get("installed"):
+            platform.update({"status": "not_installed", "hard_blocker": True})
+        elif not install_info.get("com_ready"):
+            platform.update({"status": "com_not_registered", "hard_blocker": True})
+        else:
+            platform.update({"status": "unprobed", "hard_blocker": False})
 
-    backend_snap = _mechanical_backend.snapshot()
-    target_snap = _target_manager.snapshot()
-    zrx_file = _mechanical_backend._resolve_zrx_path()
+    if _mechanical_backend is not None:
+        backend_snap = _mechanical_backend.snapshot()
+        zrx_file = _mechanical_backend._resolve_zrx_path()
+        zrx_available = zrx_file.is_file()
+    else:
+        backend_snap = {
+            "requested_backend": "auto",
+            "active_backend": "unavailable",
+            "zrx_switch_enabled": False,
+            "fallback_reason": f"非 Windows 平台（{sys.platform}）不支持机械 COM 后端",
+        }
+        zrx_available = False
+
+    if _target_manager is not None:
+        target_snap = _target_manager.snapshot()
+    else:
+        target_snap = {"mode": "default", "target": None}
 
     mechanical = {
         "package_installed": importlib.util.find_spec("pyzwcadmech") is not None,
-        "zrx_available": zrx_file.is_file(),
+        "zrx_available": zrx_available,
         "connection_available": mech_connected,
         "requested_backend": backend_snap["requested_backend"],
         "active_backend": backend_snap["active_backend"],
@@ -802,8 +1287,19 @@ def _collect_zwcad_2d_capabilities(probe_cad: bool = True) -> dict:
     if backend_snap.get("fallback_reason"):
         mechanical["fallback_reason"] = backend_snap["fallback_reason"]
 
+    hard_blocker = bool(platform.get("hard_blocker"))
+    blocker_code = None
+    if platform["status"] == "platform_unsupported":
+        blocker_code = "PLATFORM_UNSUPPORTED"
+    elif platform["status"] == "not_installed":
+        blocker_code = "CAD_NOT_INSTALLED"
+    elif platform["status"] == "com_not_registered":
+        blocker_code = "CAD_COM_NOT_REGISTERED"
+
     return {
         "server": "ZWCAD-2D MCP Server",
+        "hard_blocker": hard_blocker,
+        "blocker_code": blocker_code,
         "active": active,
         "platform": platform,
         "mechanical": mechanical,
@@ -822,30 +1318,60 @@ def _collect_zwcad_2d_capabilities(probe_cad: bool = True) -> dict:
 
 @mcp.tool
 def zwcad_get_capabilities(probe_cad: bool = True) -> dict:
-    """查看统一 MCP 当前可用的产品、连接状态、工具组、目标实例绑定和活动图纸。"""
+    """查看 ZWCAD MCP 当前运行环境、中望 CAD 安装与连接状态、可用产品/工具组、目标实例绑定和活动图纸（只读环境探测，无需提前启动 ZWCAD）。"""
     return _collect_zwcad_2d_capabilities(probe_cad=probe_cad)
 
 
 @mcp.tool
 def zwcad_diagnose(probe_cad: bool = True) -> dict:
-    """诊断平台、机械后端（pyzwcadmech / ZRX）与多实例绑定状态，并给出排障建议。"""
+    """诊断 ZWCAD（中望 CAD）安装状态、COM 注册、平台与机械后端（pyzwcadmech / ZRX）可用性及多实例绑定状态，区分未安装硬阻断与未启动并提供排障建议（只读环境检查，无需提前启动 ZWCAD）。"""
     result = _collect_zwcad_2d_capabilities(probe_cad=probe_cad)
     recommendations = []
-    if result["platform"]["available"] is False:
+    status = result["platform"].get("status")
+    summary = "ZWCAD 运行环境已就绪"
+
+    if status == "platform_unsupported":
+        summary = "硬阻断：当前系统非 Windows，ZWCAD MCP 仅支持 Windows"
+        recommendations.append(
+            "硬阻断：当前系统不支持（仅支持 Windows 电脑搭配 Windows 版中望 CAD），请停止调用业务工具。"
+        )
+    elif status == "not_installed":
+        summary = "硬阻断：本机未安装中望 CAD（ZWCAD），ZWCAD.Application COM 组件未注册"
+        recommendations.append(
+            "硬阻断：本机未安装 Windows 版中望 CAD（ZWCAD）。请勿重试绘图/查询工具或 zwcad_launch_cad，"
+            "直接告知用户先下载安装中望 CAD（https://www.zwsoft.cn/product/zwcad），启动并打开 DWG 后再使用。"
+        )
+    elif status == "com_not_registered":
+        summary = "硬阻断：检测到 ZWCAD 目录但 COM 组件未注册或主程序缺失"
+        recommendations.append(
+            "硬阻断：检测到本机可能存在 ZWCAD 目录，但 ZWCAD.Application COM 组件未注册或可执行文件缺失；"
+            "请以管理员身份运行一次中望 CAD 或执行修复安装后再重连。"
+        )
+    elif result["platform"]["available"] is False:
         if result["target_binding"]["mode"] == "pinned":
+            summary = "已锁定目标 ZWCAD 实例但当前无法连接"
             recommendations.append(
                 "当前已锁定目标 ZWCAD 实例但无法连接，请确认该进程仍在运行，"
                 "或调用 zwcad_set_target(clear=true) 解除锁定。"
             )
         else:
-            recommendations.append("启动一个 ZWCAD 系列产品并打开 DWG，然后重试或调用 zwcad_launch_cad。")
+            summary = "本机已安装 ZWCAD，但当前未启动或暂无活动连接"
+            recommendations.append(
+                "本机已安装 ZWCAD 但尚未启动：请调用 zwcad_launch_cad(create_new_drawing=true) 拉起，"
+                "或手动启动 ZWCAD 并打开 DWG 后重试。"
+            )
+    elif status == "unprobed":
+        summary = "本机已安装 ZWCAD（未探测实时连接，probe_cad=false）"
+
     mechanical = result["mechanical"]
-    if not mechanical["package_installed"] and not mechanical["zrx_available"]:
-        recommendations.append("如需机械工具，请安装 pyzwcadmech 或检查内置 ZWMechMCP.zrx 是否完整。")
-    elif not mechanical["connection_available"] and result["active"]["product"] == "mechanical":
-        recommendations.append(
-            "机械产品已识别但机械后端未就绪，请调用 zwcad_mech_diagnose 排查 pyzwcadmech 与 ZRX 回退状态。"
-        )
+    if status not in ("platform_unsupported", "not_installed", "com_not_registered"):
+        if not mechanical["package_installed"] and not mechanical["zrx_available"]:
+            recommendations.append("如需机械工具，请安装 pyzwcadmech 或检查内置 ZWMechMCP.zrx 是否完整。")
+        elif not mechanical["connection_available"] and result["active"]["product"] == "mechanical":
+            recommendations.append(
+                "机械产品已识别但机械后端未就绪，请调用 zwcad_mech_diagnose 排查 pyzwcadmech 与 ZRX 回退状态。"
+            )
+    result["summary"] = summary
     result["recommendations"] = recommendations
     return result
 

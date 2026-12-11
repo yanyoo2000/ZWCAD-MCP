@@ -23,14 +23,14 @@ author: "ZWCAD 2D MCP Team"
 
 ### ② 已安装中望 CAD（或中望机械 CAD）
 
-先内部探测 `zwcad_get_capabilities(probe_cad=true)` / `zwcad_get_app_info(scope="cad")`（若尚未初始化 Python，先走下方 ③ 就绪）。若返回 `platform.available=false`、`Connection closed` 或 COM 错误 `-2147221008`（此类编码仅作内部判断，勿直接甩给普通用户），按「已装未启动」先尝试自动拉起：
+先内部探测 `zwcad_diagnose(probe_cad=true)` 或 `zwcad_get_capabilities(probe_cad=true)`（若尚未初始化 Python，启动器也会结合系统注册表直接给出结论）。按返回的 `code` / `hard_blocker` 分流：
 
-- **未安装**：
+- **未安装 / COM 未注册（`code=CAD_NOT_INSTALLED` 或 `CAD_COM_NOT_REGISTERED`，`hard_blocker=true`）**：属于不可抗硬阻断，**立即停止调用任何绘图、查询或 `zwcad_launch_cad` 工具**，也不要自行跑 shell/PowerShell 查注册表，直接用大白话告知用户安装：
 
-> 当前电脑没有安装 ZWCAD，本 MCP 无法使用。请先到这里下载并安装：https://www.zwsoft.cn/product/zwcad
+> 当前电脑没有安装 Windows 版中望 CAD（ZWCAD），本 MCP 无法使用。请先到这里下载并安装：https://www.zwsoft.cn/product/zwcad
 > 装好后：① 打开 ZWCAD 并新建/打开一张 DWG；② 在连接器管理页重连「中望CAD MCP」；③ 回来让我继续。
 
-- **已装未启动**：**先试着自己启动，不要直接让用户去点图标。**
+- **已装未启动（`code=CAD_NOT_RUNNING` 或 `platform.available=false` 且 `installed=true`）**：**先试着自己启动，不要直接让用户去点图标。**
 
   ```
   zwcad_launch_cad(create_new_drawing: true)
@@ -39,7 +39,7 @@ author: "ZWCAD 2D MCP Team"
   它会在 ZWCAD 未运行时主动拉起，并可选新建一张空白图纸；已运行时直接复用现有实例。
   成功返回 `data.application` / `data.document_count`，之后即可正常调用其它工具。
 
-  只有它返回错误（如提示未安装、等待超时）时，才让用户手动启动，并按「未安装」的话术处理。
+  只有它返回 `CAD_LAUNCH_TIMEOUT` 等错误时，才请用户手动打开软件与图纸后重试。
 
 - **需要打开指定 DWG 时**：
 
@@ -139,13 +139,13 @@ author: "ZWCAD 2D MCP Team"
 | 错误场景           | 表现                                                                                            | 解决方案                                                                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | 非 Windows 系统    | 运行环境为 macOS/Linux，工具全部不可用                                                          | 直接告知用户"本 MCP 只支持 Windows"并停止操作，详见「环境前提检查 ①」                                                                     |
-| 未安装 ZWCAD       | 探测不到 CAD 实例：`platform.available=false` / `Connection closed`                            | 直接告知用户下载安装 ZWCAD：https://www.zwsoft.cn/product/zwcad ，装好打开 DWG 后再重连，详见「环境前提检查 ②」                            |
+| 未安装 ZWCAD       | `CAD_NOT_INSTALLED` / `CAD_COM_NOT_REGISTERED`（`hard_blocker=true`）                            | 硬阻断：立即停止调用任何工具，直接告知用户安装 ZWCAD：https://www.zwsoft.cn/product/zwcad ，装好打开 DWG 后重连，详见「环境前提检查 ②」 |
 | 未找到 Python | 报「未找到可用的 Python（需要 >= 3.10）」 | 先播报正在排查本机运行环境，确定确实缺失时再提示更新 WorkBuddy 或安装组件 |
 | 首次使用提示正在初始化 | 工具返回「**正在首次初始化**…约需 30~60 秒」 | **正常流程，不是故障**。先用大白话告知正在首次配置环境，再调 `zwcad_wait_ready(timeout_seconds: 60)`；超时未好则播报进度后继续等 |
 | 运行时确实失败 | 工具返回「**Python 运行时准备失败**」 | 调 `zwcad_diagnose(probe_cad: false)` 拿错因，按「交互原则」先播报打算再自主修复，途中分阶段同步进展 |
 | 首次安装后工具仍不可用 | 提示仍是「正在首次初始化」，但已超过 3 分钟 | 播报后调 `zwcad_diagnose` 查错因；确实卡死时协助清理 `%USERPROFILE%\.workbuddy\zwcad-mcp-runtime\` 并调 `zwcad_wait_ready` 原地重建恢复 |
 | 运行时损坏 | 上次可用、某次突然启动失败 | 先告知正在检测与修复运行环境，再查 `zwcad_diagnose` 并协助清理缓存后调 `zwcad_wait_ready` 原地重建恢复 |
-| 未启动/未打开图纸 | `Connection closed`、COM 初始化错误（-2147221008） | 告知用户正在尝试启动中望 CAD 并调 `zwcad_launch_cad`；若仍失败再请用户手动打开软件与图纸 |
+| 未启动/未打开图纸 | `CAD_NOT_RUNNING` / 进程为 0 但 `installed=true` | 告知用户正在尝试启动中望 CAD 并调 `zwcad_launch_cad`；若仍报 `CAD_LAUNCH_TIMEOUT` 再请用户手动打开软件与图纸 |
 | 机械工具失败 | `MECHANICAL_NOT_AVAILABLE` / `TYPELIB_NOT_LOADED` | 调用 `zwcad_mech_diagnose` 检查状态，必要时用通俗语言提示用户先打开中望机械 CAD 与图纸后重连 |
 | 机械类型库解析失败 | `TYPELIB_NOT_LOADED`，`typelib_error` 含 `-2147312566`（`0x80029C4A`）「加载类型库/DLL 时出错」 | 按下方「机械类型库加载失败的处置」处理，对外说明时避免直接抛十六进制错误码 |
 | 安装依赖失败 | 依赖下载失败（网络不通或自定义镜像异常） | 启动器已自动忽略未展开占位符并在自定义源失败时回退默认源重试；若仍失败，先播报再协助切换可用源补装并调 `zwcad_wait_ready` 原地恢复 |

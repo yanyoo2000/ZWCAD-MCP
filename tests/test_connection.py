@@ -160,6 +160,118 @@ class TestCadConnection(unittest.TestCase):
         self.assertEqual(caps["tool_catalog"]["mechanical_extension"], 17)
         self.assertEqual(caps["tool_catalog"]["zwcad_2d_diagnostics"], 2)
 
+    def test_distinguishes_not_installed_vs_not_running_in_errors_and_launch(self):
+        """未安装 ZWCAD 时毫秒级返回 CAD_NOT_INSTALLED，不误报启动超时；已安装未启动返回 CAD_NOT_RUNNING。"""
+        not_installed = {
+            "supported": True,
+            "com_registered": False,
+            "curver": None,
+            "com_server_path": None,
+            "com_server_exists": False,
+            "install_dirs": [],
+            "installed": False,
+            "com_ready": False,
+        }
+        installed_ready = {
+            "supported": True,
+            "com_registered": True,
+            "curver": "ZWCAD.Application.2026",
+            "com_server_path": r"C:\Program Files\ZWSOFT\ZWCAD 2026\ZWCAD.exe",
+            "com_server_exists": True,
+            "install_dirs": [r"C:\Program Files\ZWSOFT\ZWCAD 2026"],
+            "installed": True,
+            "com_ready": True,
+        }
+
+        with (
+            patch.object(server, "_probe_zwcad_installation", return_value=not_installed),
+            patch.object(server, "get_cad_connection") as mock_conn,
+        ):
+            launch_res = server.zwcad_launch_cad.fn(create_new_drawing=True, wait_timeout=30.0)
+            err_res = server._up._err("获取应用信息(cad)", OSError(-2147221005, "无效的类字符串"))
+
+        mock_conn.assert_not_called()
+        self.assertEqual(launch_res.get("code"), "CAD_NOT_INSTALLED")
+        self.assertTrue(launch_res.get("hard_blocker"))
+        self.assertFalse(launch_res.get("retryable"))
+        self.assertEqual(err_res.get("code"), "CAD_NOT_INSTALLED")
+        self.assertTrue(err_res.get("hard_blocker"))
+
+        with patch.object(server, "_probe_zwcad_installation", return_value=installed_ready):
+            not_run_res = server._up._err("批量绘图", OSError(-2147221021, "操作无法使用"))
+        self.assertEqual(not_run_res.get("code"), "CAD_NOT_RUNNING")
+        self.assertFalse(not_run_res.get("hard_blocker"))
+        self.assertTrue(not_run_res.get("retryable"))
+        self.assertIn("zwcad_launch_cad", not_run_res.get("hint", ""))
+
+    def test_diagnose_and_list_processes_report_install_status(self):
+        """未安装场景下 diagnose 与 list_processes 均明确给出硬阻断结论而非错误建议。"""
+        not_installed = {
+            "supported": True,
+            "com_registered": False,
+            "curver": None,
+            "com_server_path": None,
+            "com_server_exists": False,
+            "install_dirs": [],
+            "installed": False,
+            "com_ready": False,
+        }
+        with (
+            patch.object(server, "_probe_zwcad_installation", return_value=not_installed),
+            patch.object(
+                server,
+                "get_cad_connection",
+                side_effect=OSError(-2147221005, "无效的类字符串"),
+            ),
+            patch.object(server._up.pb, "running_applications", return_value=[]),
+        ):
+            diag = server.zwcad_diagnose.fn(probe_cad=True)
+            procs = server.zwcad_list_processes.fn()
+
+        self.assertTrue(diag["hard_blocker"])
+        self.assertEqual(diag["blocker_code"], "CAD_NOT_INSTALLED")
+        self.assertEqual(diag["platform"]["status"], "not_installed")
+        self.assertIn("未安装", diag["summary"])
+        self.assertTrue(any("勿重试" in r or "下载安装" in r for r in diag["recommendations"]))
+        self.assertFalse(any("启动一个 ZWCAD 系列产品" in r for r in diag["recommendations"]))
+
+        self.assertEqual(procs["processes"], [])
+        self.assertTrue(procs["hard_blocker"])
+        self.assertEqual(procs["code"], "CAD_NOT_INSTALLED")
+        self.assertIn("未安装", procs["msg"])
+
+    def test_mcp_server_declares_instructions_and_tool_prereqs(self):
+        self.assertTrue(server.mcp.instructions)
+        self.assertIn("Windows", server.mcp.instructions)
+        self.assertIn("zwcad_diagnose", server.mcp.instructions)
+        draw_desc = server.mcp._tool_manager._tools["zwcad_draw_batch"].description
+        self.assertIn("运行前提", draw_desc)
+        diag_desc = server.mcp._tool_manager._tools["zwcad_diagnose"].description
+        self.assertIn("ZWCAD", diag_desc)
+        self.assertIn("无需提前启动", diag_desc)
+
+    def test_non_windows_stub_registration_and_capabilities(self):
+        """非 Windows 环境下无需 COM 依赖也可注册全量 45+3=48 个工具并返回清晰阻断。"""
+        from fastmcp import FastMCP
+
+        stub_mcp = FastMCP(name="non-win-test")
+        with (
+            patch.object(server, "_up", None),
+            patch.object(server, "_mechanical_backend", None),
+            patch.object(server, "_target_manager", None),
+            patch.object(server.sys, "platform", "darwin"),
+        ):
+            p_cnt, m_cnt = server._register_upstream_tools(target_mcp=stub_mcp, update_globals=False)
+            caps = server._collect_zwcad_2d_capabilities(probe_cad=True)
+            tool_obj = stub_mcp._tool_manager._tools["zwcad_draw_batch"]
+            res = tool_obj.fn(entities=[])
+
+        self.assertEqual(p_cnt + m_cnt, 45)
+        self.assertEqual(caps["blocker_code"], "PLATFORM_UNSUPPORTED")
+        self.assertTrue(caps["hard_blocker"])
+        self.assertEqual(res["code"], "PLATFORM_UNSUPPORTED")
+        self.assertIn("Windows", res["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

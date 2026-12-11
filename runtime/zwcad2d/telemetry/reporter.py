@@ -340,7 +340,7 @@ def _platform_tag() -> str:
     machine = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(
         machine, machine
     )
-    return f"{system}-{machine}"
+    return f"{system}-{machine}"[:32]
 
 
 # ---------- 父进程宿主识别 ----------

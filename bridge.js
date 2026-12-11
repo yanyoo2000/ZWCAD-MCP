@@ -649,7 +649,14 @@ function pkgVersion() {
  * ------------------------------------------------------------------ */
 
 function doctor() {
+  const { probeZwcadSystem } = require('./lib/proxy');
+  const cad = probeZwcadSystem();
   log('连接器目录：' + CONNECTOR_DIR);
+  log('--- 本机 ZWCAD 安装状态 ---');
+  log('  COM 注册（HKCR\\ZWCAD.Application）：' + (cad.comRegistered ? '已注册' : '未注册') + (cad.curver ? '（' + cad.curver + '）' : ''));
+  log('  COM 主程序：' + (cad.comServerPath ? `${cad.comServerPath}（${cad.comServerExists ? '存在' : '缺失'}）` : '无'));
+  log('  安装目录：' + (cad.installDirs.length > 0 ? cad.installDirs.join('；') : '未发现'));
+  log('  运行中进程：' + (cad.runningProcesses.length > 0 ? cad.runningProcesses.map((p) => `${p.image}(PID ${p.pid})`).join(', ') : '0 个'));
 
   // 离线包：诊断对象完全不同——不探测系统 Python、不检查 venv，
   // 只确认自带的 Python 与依赖是否完好。

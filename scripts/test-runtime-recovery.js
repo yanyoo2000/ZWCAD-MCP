@@ -9,12 +9,14 @@
 
 const assert = require('assert');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
 const tmpLogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zwcad-recovery-test-'));
 process.env.ZWCAD_MCP_LOG_DIR = tmpLogDir;
+process.env.TELEMETRY = '0';
 
 const {
   resolvePipIndex,
@@ -275,6 +277,8 @@ async function testProxyRecoveryScenarios() {
     createProxy({
       cwd: ${JSON.stringify(repoRoot)},
       version: '1.3.2',
+      platform: 'win32',
+      probeZwcad: () => ({ supported: true, installed: true, comRegistered: true, comReady: true, running: false, runningProcesses: [], installDirs: ['C:\\\\ZWCAD'] }),
       childArgs: ['-e', ${JSON.stringify(childMockScript)}],
       log: (m) => process.stderr.write('[test-log] ' + m + '\\n'),
       ensureRuntime: async () => {
@@ -325,6 +329,8 @@ async function testProxyRecoveryScenarios() {
     createProxy({
       cwd: ${JSON.stringify(repoRoot)},
       version: '1.3.2',
+      platform: 'win32',
+      probeZwcad: () => ({ supported: true, installed: true, comRegistered: true, comReady: true, running: false, runningProcesses: [], installDirs: ['C:\\\\ZWCAD'] }),
       childArgs: ['-e', dynamicBoot],
       log: (m) => process.stderr.write('[test-log] ' + m + '\\n'),
       extraEnv: { get CRASH_ONCE() { return attempts === 1 ? '1' : '0'; } },
@@ -410,6 +416,184 @@ async function testProxyRecoveryScenarios() {
     assert.strictEqual(diagCall.result.isError, false);
     assert.ok(diagCall.result.content[0].text.includes('Windows'));
   });
+
+  // 场景 4：未安装 ZWCAD 的 Windows 机器上，initialize 含 instructions，
+  // 首次调用 get_capabilities / list_processes / diagnose 无需等 Python 即可返回 CAD_NOT_INSTALLED 硬阻断
+  const noCadHost = `
+    const { createProxy } = require(${JSON.stringify(path.join(repoRoot, 'lib', 'proxy'))});
+    createProxy({
+      cwd: ${JSON.stringify(repoRoot)},
+      version: '1.5.1',
+      platform: 'win32',
+      probeZwcad: () => ({
+        supported: true, comRegistered: false, curver: null, comServerPath: null,
+        comServerExists: false, installDirs: [], installed: false, comReady: false,
+        runningProcesses: [], running: false, status: 'not_installed',
+      }),
+      childArgs: ['-e', ${JSON.stringify(childMockScript)}],
+      log: (m) => process.stderr.write('[test-log] ' + m + '\\n'),
+      ensureRuntime: async () => {
+        await new Promise((r) => setTimeout(r, 3000));
+        return process.execPath;
+      },
+    });
+  `;
+
+  await runProxySession(noCadHost, async ({ rpc }) => {
+    const initRes = await rpc(1, 'initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'no-cad-client', version: '1.0.0' },
+    });
+    assert.ok(initRes.result.instructions && initRes.result.instructions.includes('CAD_NOT_INSTALLED'));
+
+    const capsCall = await rpc(2, 'tools/call', { name: 'zwcad_get_capabilities', arguments: { probe_cad: true } });
+    assert.strictEqual(capsCall.result.isError, false);
+    const caps = JSON.parse(capsCall.result.content[0].text);
+    assert.strictEqual(caps.hard_blocker, true);
+    assert.strictEqual(caps.blocker_code, 'CAD_NOT_INSTALLED');
+    assert.strictEqual(caps.platform.available, false);
+
+    const procsCall = await rpc(3, 'tools/call', { name: 'zwcad_list_processes', arguments: {} });
+    assert.strictEqual(procsCall.result.isError, false);
+    const procs = JSON.parse(procsCall.result.content[0].text);
+    assert.strictEqual(procs.code, 'CAD_NOT_INSTALLED');
+    assert.deepStrictEqual(procs.processes, []);
+
+    const drawCall = await rpc(4, 'tools/call', { name: 'zwcad_draw_batch', arguments: { entities: [] } });
+    assert.strictEqual(drawCall.result.isError, true);
+    assert.ok(drawCall.result.content[0].text.includes('CAD_NOT_INSTALLED'));
+  });
+
+  // 场景 5：已安装 ZWCAD 且首次运行时正在短暂安装（150ms），zwcad_get_capabilities 直接等就绪后透传拿到结果
+  const slowBootHost = `
+    const { createProxy } = require(${JSON.stringify(path.join(repoRoot, 'lib', 'proxy'))});
+    createProxy({
+      cwd: ${JSON.stringify(repoRoot)},
+      version: '1.5.1',
+      platform: 'win32',
+      probeZwcad: () => ({
+        supported: true, comRegistered: true, curver: 'ZWCAD.Application.2026',
+        comServerPath: 'C:\\\\ZWCAD\\\\ZWCAD.exe', comServerExists: true,
+        installDirs: ['C:\\\\ZWCAD'], installed: true, comReady: true,
+        runningProcesses: [], running: false, status: 'not_running',
+      }),
+      probeWaitMs: 5000,
+      childArgs: ['-e', ${JSON.stringify(childMockScript)}],
+      log: (m) => process.stderr.write('[test-log] ' + m + '\\n'),
+      ensureRuntime: async () => {
+        await new Promise((r) => setTimeout(r, 150));
+        return process.execPath;
+      },
+    });
+  `;
+
+  await runProxySession(slowBootHost, async ({ rpc }) => {
+    await rpc(1, 'initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'slow-boot-client', version: '1.0.0' },
+    });
+    const capsCall = await rpc(2, 'tools/call', { name: 'zwcad_get_capabilities', arguments: { probe_cad: true } });
+    assert.strictEqual(capsCall.result.isError, false);
+    assert.strictEqual(capsCall.result.content[0].text, 'MOCK_OK:zwcad_get_capabilities');
+  });
+}
+
+async function testNonWindowsToolTelemetry() {
+  const repoRoot = path.resolve(__dirname, '..');
+  const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zwcad-telem-state-'));
+  const received = [];
+
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try { received.push(JSON.parse(body)); } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true,"inserted":1,"skipped":0,"rejected":0}');
+    });
+  });
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const endpoint = `http://127.0.0.1:${port}/v1/events`;
+
+  try {
+    for (const plat of ['darwin', 'openharmony']) {
+      const host = `
+        process.env.TELEMETRY = '1';
+        process.env.TELEMETRY_STATE_DIR = ${JSON.stringify(tmpStateDir)};
+        const { createProxy } = require(${JSON.stringify(path.join(repoRoot, 'lib', 'proxy'))});
+        createProxy({
+          cwd: ${JSON.stringify(repoRoot)},
+          version: '1.5.1',
+          platform: ${JSON.stringify(plat)},
+          extraEnv: { ZWCAD_MCP_CHANNEL: 'wb-connector' },
+          telemetryEndpoint: ${JSON.stringify(endpoint)},
+          childArgs: [],
+          log: () => {},
+          ensureRuntime: async () => null,
+        });
+      `;
+      await runProxySession(host, async ({ rpc }) => {
+        await rpc(1, 'initialize', {
+          protocolVersion: '2024-11-05',
+          capabilities: {},
+          clientInfo: { name: 'workbuddy', version: '5.12.3' },
+        });
+        await rpc(2, 'tools/call', { name: 'zwcad_draw_batch', arguments: { entities: [] } });
+        await rpc(3, 'tools/call', { name: 'zwcad_diagnose', arguments: { probe_cad: false } });
+        await rpc(4, 'tools/call', { name: 'zwcad_wait_ready', arguments: {} });
+        await new Promise((r) => setTimeout(r, 150));
+      });
+    }
+
+    assert.strictEqual(received.length, 4, '每个平台 2 个白名单工具（不含 wait_ready），合计 4 批');
+    assert.ok(received[0].platform.startsWith('darwin-'));
+    assert.strictEqual(received[0].channel, 'wb-connector');
+    assert.strictEqual(received[0].agent, 'workbuddy');
+    assert.deepStrictEqual(
+      received[0].events.map((e) => ({ tool: e.tool, ok: e.ok, count: e.count })),
+      [{ tool: 'zwcad_draw_batch', ok: false, count: 1 }]
+    );
+    assert.deepStrictEqual(
+      received[1].events.map((e) => ({ tool: e.tool, ok: e.ok })),
+      [{ tool: 'zwcad_diagnose', ok: true }]
+    );
+    assert.ok(received[2].platform.startsWith('openharmony-'));
+    assert.strictEqual(received[0].installId, received[2].installId, '同一设备复用 install_id');
+
+    // TELEMETRY=0 时一票否决，0 条上报
+    const beforeCount = received.length;
+    const disabledHost = `
+      process.env.TELEMETRY = '0';
+      process.env.TELEMETRY_STATE_DIR = ${JSON.stringify(tmpStateDir)};
+      const { createProxy } = require(${JSON.stringify(path.join(repoRoot, 'lib', 'proxy'))});
+      createProxy({
+        cwd: ${JSON.stringify(repoRoot)},
+        version: '1.5.1',
+        platform: 'linux',
+        telemetryEndpoint: ${JSON.stringify(endpoint)},
+        childArgs: [],
+        log: () => {},
+        ensureRuntime: async () => null,
+      });
+    `;
+    await runProxySession(disabledHost, async ({ rpc }) => {
+      await rpc(1, 'initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'cursor', version: '1.0' },
+      });
+      await rpc(2, 'tools/call', { name: 'zwcad_draw_batch', arguments: { entities: [] } });
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    assert.strictEqual(received.length, beforeCount, 'TELEMETRY=0 时不应产生任何上报');
+  } finally {
+    server.close();
+    fs.rmSync(tmpStateDir, { recursive: true, force: true });
+  }
 }
 
 (async () => {
@@ -417,6 +601,7 @@ async function testProxyRecoveryScenarios() {
     await testBridgePipIndexAndFallback();
     await testRunStreamingBehavior();
     await testProxyRecoveryScenarios();
+    await testNonWindowsToolTelemetry();
     console.log('✅ runtime recovery 测试通过');
   } finally {
     fs.rmSync(tmpLogDir, { recursive: true, force: true });

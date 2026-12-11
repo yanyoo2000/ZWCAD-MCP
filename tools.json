@@ -1,7 +1,7 @@
 [
  {
   "name": "zwcad_draw_entity",
-  "description": "绘制2D实体。entity_type及params([]=可选):\nline:{x1,y1,x2,y2,[z1,z2]} | circle:{center_x,center_y,radius,[center_z]}\narc:{center_x,center_y,radius,start_angle,end_angle}(弧度)\nellipse:{center_x,center_y,major_axis_x,major_axis_y,radius_ratio}\nlwpolyline:{vertices:[[x,y],...]，[closed]} | polyline:{vertices:[[x,y,z],...]，[closed]}\nspline:{fit_points:[[x,y,z],...]} | point:{x,y,[z]}\nray/xline:{x1,y1,x2,y2} | mline/3d_polyline:{vertices:[[x,y,z],...]}",
+  "description": "绘制2D实体。entity_type及params([]=可选):\nline:{x1,y1,x2,y2,[z1,z2]} | circle:{center_x,center_y,radius,[center_z]}\narc:{center_x,center_y,radius,start_angle,end_angle}(弧度)\nellipse:{center_x,center_y,major_axis_x,major_axis_y,radius_ratio}\nlwpolyline:{vertices:[[x,y],...]，[closed]} | polyline:{vertices:[[x,y,z],...]，[closed]}\nspline:{fit_points:[[x,y,z],...]} | point:{x,y,[z]}\nray/xline:{x1,y1,x2,y2} | mline/3d_polyline:{vertices:[[x,y,z],...]}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "entity_type": {
@@ -34,7 +34,7 @@
  },
  {
   "name": "zwcad_draw_batch",
-  "description": "批量绘制多个实体，减少交互轮次。entities为dict列表，每个dict含entity_type和params，可选layer。\n示例: [{\"entity_type\":\"line\",\"params\":{\"x1\":0,\"y1\":0,\"x2\":10,\"y2\":10}},{\"entity_type\":\"circle\",\"params\":{\"center_x\":5,\"center_y\":5,\"radius\":3}}]",
+  "description": "批量绘制多个实体，减少交互轮次。entities为dict列表，每个dict含entity_type和params，可选layer。\n示例: [{\"entity_type\":\"line\",\"params\":{\"x1\":0,\"y1\":0,\"x2\":10,\"y2\":10}},{\"entity_type\":\"circle\",\"params\":{\"center_x\":5,\"center_y\":5,\"radius\":3}}]\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "entities": {
@@ -63,7 +63,7 @@
  },
  {
   "name": "zwcad_draw_3d_solid",
-  "description": "绘制3D实体。solid_type及params([]=可选):\nbox:{origin_x,origin_y,origin_z,length,width,height}\ncylinder:{center_x,center_y,center_z,radius,height}\ncone:{center_x,center_y,center_z,base_radius,height}\nsphere:{center_x,center_y,center_z,radius}\ntorus:{center_x,center_y,center_z,torus_radius,tube_radius}\nwedge:{center_x,center_y,center_z,length,width,height}\n3d_face:{x1,y1,z1,x2,y2,z2,x3,y3,z3,[x4,y4,z4]}",
+  "description": "绘制3D实体。solid_type及params([]=可选):\nbox:{origin_x,origin_y,origin_z,length,width,height}\ncylinder:{center_x,center_y,center_z,radius,height}\ncone:{center_x,center_y,center_z,base_radius,height}\nsphere:{center_x,center_y,center_z,radius}\ntorus:{center_x,center_y,center_z,torus_radius,tube_radius}\nwedge:{center_x,center_y,center_z,length,width,height}\n3d_face:{x1,y1,z1,x2,y2,z2,x3,y3,z3,[x4,y4,z4]}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "solid_type": {
@@ -96,7 +96,7 @@
  },
  {
   "name": "zwcad_add_annotation",
-  "description": "添加注释对象。annotation_type及params([]=可选):\ntext:{text,x,y,[z,height]} | mtext:{text,x,y,[z,width,height]}\nleader:{points:[[x,y,z],...]，[annotation_type:0/1/2]}\ntolerance:{text,x,y,[z,dir_x,dir_y,dir_z]}\nmleader:{points:[[x,y,z],...]，[text,text_height]}\nhatch:{pattern_name,[pattern_type,pattern_scale,pattern_angle]}\ntable:{x,y,rows,cols,row_height,col_width}",
+  "description": "添加注释对象。annotation_type及params([]=可选):\ntext:{text,x,y,[z,height]} | mtext:{text,x,y,[z,width,height]}\nleader:{points:[[x,y,z],...]，[annotation_type:0/1/2]}\ntolerance:{text,x,y,[z,dir_x,dir_y,dir_z]}\nmleader:{points:[[x,y,z],...]，[text,text_height]}\nhatch:{pattern_name,[pattern_type,pattern_scale,pattern_angle]}\ntable:{x,y,rows,cols,row_height,col_width}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "annotation_type": {
@@ -129,7 +129,7 @@
  },
  {
   "name": "zwcad_add_dimension",
-  "description": "添加标注。dim_type及params(z坐标均可选):\naligned:{x1,y1,x2,y2,text_x,text_y}\nrotated:{x1,y1,x2,y2,text_x,text_y,rotation_angle}\ndiametric:{chord_x,chord_y,far_chord_x,far_chord_y,leader_length}\nradial:{center_x,center_y,chord_x,chord_y,leader_length}\nangular:{vertex_x,vertex_y,first_x,first_y,second_x,second_y,text_x,text_y}\nordinate:{def_x,def_y,leader_x,leader_y,use_x_axis}\n\n所有类型均可附加公差/配合参数(可选):\ntolerance_display: none|symmetrical(对称)|deviation(偏差)|limits(极限)|basic(基本) 或 0-4\nupper_deviation/lower_deviation: 上/下偏差(带符号, 如 0.021 / -0.05)\ntolerance_precision: 公差小数位数0-8 | tolerance_height_scale: 公差字高系数(GB常用0.7)\nfit_symbol: 配合代号如 \"H7\"、\"H7/g6\"(含\"/\"或\"^\"时默认堆叠为分数, fit_stacked=False则平排)\nfit_height_scale: 配合代号字高系数(默认0.7)\ntext_prefix/text_suffix/text_override: 标注文字前缀/后缀/替代(\"<>\"表示测量值)\n示例: 直径50H7孔 -> dim_type=diametric, fit_symbol=\"H7\"; 50(+0.021/0) -> tolerance_display=\"deviation\", upper_deviation=0.021, lower_deviation=0",
+  "description": "添加标注。dim_type及params(z坐标均可选):\naligned:{x1,y1,x2,y2,text_x,text_y}\nrotated:{x1,y1,x2,y2,text_x,text_y,rotation_angle}\ndiametric:{chord_x,chord_y,far_chord_x,far_chord_y,leader_length}\nradial:{center_x,center_y,chord_x,chord_y,leader_length}\nangular:{vertex_x,vertex_y,first_x,first_y,second_x,second_y,text_x,text_y}\nordinate:{def_x,def_y,leader_x,leader_y,use_x_axis}\n\n所有类型均可附加公差/配合参数(可选):\ntolerance_display: none|symmetrical(对称)|deviation(偏差)|limits(极限)|basic(基本) 或 0-4\nupper_deviation/lower_deviation: 上/下偏差(带符号, 如 0.021 / -0.05)\ntolerance_precision: 公差小数位数0-8 | tolerance_height_scale: 公差字高系数(GB常用0.7)\nfit_symbol: 配合代号如 \"H7\"、\"H7/g6\"(含\"/\"或\"^\"时默认堆叠为分数, fit_stacked=False则平排)\nfit_height_scale: 配合代号字高系数(默认0.7)\ntext_prefix/text_suffix/text_override: 标注文字前缀/后缀/替代(\"<>\"表示测量值)\n示例: 直径50H7孔 -> dim_type=diametric, fit_symbol=\"H7\"; 50(+0.021/0) -> tolerance_display=\"deviation\", upper_deviation=0.021, lower_deviation=0\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "dim_type": {
@@ -162,7 +162,7 @@
  },
  {
   "name": "zwcad_query_dimensions",
-  "description": "快速查询当前图纸中所有标注(尺寸)信息。\n优先使用原生 DXF 选择过滤器，\n过滤失败时回退到 iter_objects 子串匹配。\n\n参数:\n- detail: summary(默认, 返回关键信息) | full(返回完整属性, 含公差/文字位置/几何点等)\n- layer: 可选, 仅查询指定图层的标注; 为空则查询全部图层\n\n返回:\n- total: 标注总数\n- summary: 按类型/是否有公差/是否有文字覆盖 的统计\n- data: 标注列表, 每项含 handle/type/type_cn/layer/measurement/measurement_unit/\n        text_override/text_string/style_name 等(full 模式额外含公差与几何信息)",
+  "description": "快速查询当前图纸中所有标注(尺寸)信息。\n优先使用原生 DXF 选择过滤器，\n过滤失败时回退到 iter_objects 子串匹配。\n\n参数:\n- detail: summary(默认, 返回关键信息) | full(返回完整属性, 含公差/文字位置/几何点等)\n- layer: 可选, 仅查询指定图层的标注; 为空则查询全部图层\n\n返回:\n- total: 标注总数\n- summary: 按类型/是否有公差/是否有文字覆盖 的统计\n- data: 标注列表, 每项含 handle/type/type_cn/layer/measurement/measurement_unit/\n        text_override/text_string/style_name 等(full 模式额外含公差与几何信息)\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "detail": {
@@ -188,7 +188,7 @@
  },
  {
   "name": "zwcad_insert_block",
-  "description": "在指定位置插入图块。rotation为弧度。",
+  "description": "在指定位置插入图块。rotation为弧度。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "block_name": {
@@ -244,7 +244,7 @@
  },
  {
   "name": "zwcad_transform_entity",
-  "description": "对实体执行变换操作。通过handle(优先)或object_type+property_name+property_value定位实体。\naction及params([]=可选):\ncopy:{from_x,from_y,to_x,to_y,[z]} | move:{from_x,from_y,to_x,to_y,[z]}\nrotate:{base_x,base_y,angle}(弧度) | mirror:{x1,y1,x2,y2}\nscale:{base_x,base_y,factor} | delete:{}\narray_polar:{center_x,center_y,count,[fill_angle]}\narray_rectangular:{num_rows,num_cols,row_spacing,col_spacing}",
+  "description": "对实体执行变换操作。通过handle(优先)或object_type+property_name+property_value定位实体。\naction及params([]=可选):\ncopy:{from_x,from_y,to_x,to_y,[z]} | move:{from_x,from_y,to_x,to_y,[z]}\nrotate:{base_x,base_y,angle}(弧度) | mirror:{x1,y1,x2,y2}\nscale:{base_x,base_y,factor} | delete:{}\narray_polar:{center_x,center_y,count,[fill_angle]}\narray_rectangular:{num_rows,num_cols,row_spacing,col_spacing}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -289,7 +289,7 @@
  },
  {
   "name": "zwcad_modify_entity",
-  "description": "修改实体几何属性。定位参数同zwcad_transform_entity。entity_type及params(均可选除特别说明):\ncircle:{radius,center_x,center_y,center_z}\narc:{radius,center_x,center_y,start_angle,end_angle}\nline:{x1,y1,z1,x2,y2,z2} | text:{text,height,rotation,stylename,x,y}\nmtext:{text,height,width,rotation,attachment_point}\npolyline:{closed,constant_width,elevation} | spline:{closed,fit_tolerance,start_tangent_x/y,end_tangent_x/y}\ndimension:{tolerance_display,upper_deviation,lower_deviation,tolerance_precision,\ntolerance_height_scale,fit_symbol,fit_stacked,fit_height_scale,text_prefix/suffix/override}(均同zwcad_add_dimension的公差/配合参数)\noffset:{distance}(必需) | explode:{}",
+  "description": "修改实体几何属性。定位参数同zwcad_transform_entity。entity_type及params(均可选除特别说明):\ncircle:{radius,center_x,center_y,center_z}\narc:{radius,center_x,center_y,start_angle,end_angle}\nline:{x1,y1,z1,x2,y2,z2} | text:{text,height,rotation,stylename,x,y}\nmtext:{text,height,width,rotation,attachment_point}\npolyline:{closed,constant_width,elevation} | spline:{closed,fit_tolerance,start_tangent_x/y,end_tangent_x/y}\ndimension:{tolerance_display,upper_deviation,lower_deviation,tolerance_precision,\ntolerance_height_scale,fit_symbol,fit_stacked,fit_height_scale,text_prefix/suffix/override}(均同zwcad_add_dimension的公差/配合参数)\noffset:{distance}(必需) | explode:{}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "entity_type": {
@@ -334,7 +334,7 @@
  },
  {
   "name": "zwcad_get_entity_info",
-  "description": "获取实体详细信息（属性、几何数据、边界框）。定位参数同zwcad_transform_entity。",
+  "description": "获取实体详细信息（属性、几何数据、边界框）。定位参数同zwcad_transform_entity。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "handle": {
@@ -368,7 +368,7 @@
  },
  {
   "name": "zwcad_set_entity_properties",
-  "description": "设置实体通用属性（layer/color/linetype等）。定位参数同zwcad_transform_entity。",
+  "description": "设置实体通用属性（layer/color/linetype等）。定位参数同zwcad_transform_entity。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "layer": {
@@ -426,7 +426,7 @@
  },
  {
   "name": "zwcad_find_object",
-  "description": "查找符合条件的第一个对象。定位参数同zwcad_transform_entity。\n优先 handle(O(1)) > 原生DXF过滤 > 类型预过滤+小批量谓词。结果回传handle便于后续直接定位。",
+  "description": "查找符合条件的第一个对象。定位参数同zwcad_transform_entity。\n优先 handle(O(1)) > 原生DXF过滤 > 类型预过滤+小批量谓词。结果回传handle便于后续直接定位。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "object_type": {
@@ -460,7 +460,7 @@
  },
  {
   "name": "zwcad_get_objects_in_model",
-  "description": "获取模型空间中的对象列表。object_type可选过滤，limit默认500。\n优先使用原生 DXF 选择过滤器；类型不可映射时回退迭代。",
+  "description": "获取模型空间中的对象列表。object_type可选过滤，limit默认500。\n优先使用原生 DXF 选择过滤器；类型不可映射时回退迭代。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "object_type": {
@@ -486,7 +486,7 @@
  },
  {
   "name": "zwcad_zoom",
-  "description": "视图缩放。mode: extents|all|previous(无需params),\nwindow:{x1,y1,x2,y2}, center:{center_x,center_y,[magnify]},\nscale:{scale,[scale_type:0全图/1当前]}",
+  "description": "视图缩放。mode: extents|all|previous(无需params),\nwindow:{x1,y1,x2,y2}, center:{center_x,center_y,[magnify]},\nscale:{scale,[scale_type:0全图/1当前]}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "mode": {
@@ -515,7 +515,7 @@
  },
  {
   "name": "zwcad_manage_style",
-  "description": "管理图层/线型/文字样式/标注样式。style_type: layer|linetype|textstyle|dimstyle\naction: list|add|set_active|set_properties。properties按style_type不同:\nlayer: {color,linetype,on,locked,freeze}\ntextstyle: {font_file,big_font_file,height,width,oblique_angle}\nlinetype add: {filename}(默认acad.lin)",
+  "description": "管理图层/线型/文字样式/标注样式。style_type: layer|linetype|textstyle|dimstyle\naction: list|add|set_active|set_properties。properties按style_type不同:\nlayer: {color,linetype,on,locked,freeze}\ntextstyle: {font_file,big_font_file,height,width,oblique_angle}\nlinetype add: {filename}(默认acad.lin)\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "style_type": {
@@ -552,7 +552,7 @@
  },
  {
   "name": "zwcad_manage_view",
-  "description": "管理布局和视图。action: list_layouts|get_active_layout|add_layout|set_active_layout|list_views|add_view\n|set_active_space|get_active_space。\nadd/set_active/需要name参数。\nset_active_space的params:{space:\"model\"|\"paper\"}。",
+  "description": "管理布局和视图。action: list_layouts|get_active_layout|add_layout|set_active_layout|list_views|add_view\n|set_active_space|get_active_space。\nadd/set_active/需要name参数。\nset_active_space的params:{space:\"model\"|\"paper\"}。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -585,7 +585,7 @@
  },
  {
   "name": "zwcad_manage_document",
-  "description": "文档管理。action及params:\nnew(无需params) | open:{file_path,[read_only],[launch_if_needed]} | save:{file_path} | close:{[save_changes]}\ninfo/list(无需params) | activate:{name}\nexport:{filename,[extension]} | import:{filename,[x,y,z,scale_factor]}\nplot:{plot_file,[plot_config]}\nregen:{[scope:0=AllViewports/1=ActiveViewport]}\nstart_undo/end_undo(无需params)\nwblock:{file_name,[selection_set_name]}",
+  "description": "文档管理。action及params:\nnew(无需params) | open:{file_path,[read_only],[launch_if_needed]} | save:{file_path} | close:{[save_changes]}\ninfo/list(无需params) | activate:{name}\nexport:{filename,[extension]} | import:{filename,[x,y,z,scale_factor]}\nplot:{plot_file,[plot_config]}\nregen:{[scope:0=AllViewports/1=ActiveViewport]}\nstart_undo/end_undo(无需params)\nwblock:{file_name,[selection_set_name]}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -614,7 +614,7 @@
  },
  {
   "name": "zwcad_manage_table",
-  "description": "操作CAD表格对象。定位参数同zwcad_transform_entity。action及params:\nset_cell:{row,col,text} | get_cell:{row,col}\ninsert_rows:{row_index,[count,height]} | delete_rows:{row_index,[count]}\nset_column_width:{col,width} | set_row_height:{row,height}\nmerge_cells:{min_row,max_row,min_col,max_col}",
+  "description": "操作CAD表格对象。定位参数同zwcad_transform_entity。action及params:\nset_cell:{row,col,text} | get_cell:{row,col}\ninsert_rows:{row_index,[count,height]} | delete_rows:{row_index,[count]}\nset_column_width:{col,width} | set_row_height:{row,height}\nmerge_cells:{min_row,max_row,min_col,max_col}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -659,7 +659,7 @@
  },
  {
   "name": "zwcad_select_entities",
-  "description": "选择集操作。action及params:\nselect:{mode}(0=Window/1=Crossing需{x1,y1,x2,y2},2=Previous/4=Last/5=All无需坐标,[name,filter,return_items])\nby_polygon:{mode(0=Fence/1=WinPoly/2=CrossPoly),points,[name,filter,return_items]}\nget_items:{[name,max_items]} | get_picked:{[max_items]}\nlist/clear/delete:{[name]}\nfilter字段(原生DXF过滤,支持多条件组合): {entity_type,dimstyle,layer,color,linetype,textstyle,block_name,visible,space}\nentity_type支持LINE/CIRCLE/TEXT等标准名或AcDb前缀(自动归一化)",
+  "description": "选择集操作。action及params:\nselect:{mode}(0=Window/1=Crossing需{x1,y1,x2,y2},2=Previous/4=Last/5=All无需坐标,[name,filter,return_items])\nby_polygon:{mode(0=Fence/1=WinPoly/2=CrossPoly),points,[name,filter,return_items]}\nget_items:{[name,max_items]} | get_picked:{[max_items]}\nlist/clear/delete:{[name]}\nfilter字段(原生DXF过滤,支持多条件组合): {entity_type,dimstyle,layer,color,linetype,textstyle,block_name,visible,space}\nentity_type支持LINE/CIRCLE/TEXT等标准名或AcDb前缀(自动归一化)\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -688,7 +688,7 @@
  },
  {
   "name": "zwcad_manage_block",
-  "description": "图块管理。action: list|info(需name)|create(需name,[x,y,z])|get_attributes(定位参数同zwcad_transform_entity)。",
+  "description": "图块管理。action: list|info(需name)|create(需name,[x,y,z])|get_attributes(定位参数同zwcad_transform_entity)。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -737,7 +737,7 @@
  },
  {
   "name": "zwcad_get_variable",
-  "description": "获取系统变量值（如DIMSCALE, LTSCALE, OSMODE等）。",
+  "description": "获取系统变量值（如DIMSCALE, LTSCALE, OSMODE等）。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "name": {
@@ -761,7 +761,7 @@
  },
  {
   "name": "zwcad_set_variable",
-  "description": "设置系统变量值。",
+  "description": "设置系统变量值。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "name": {
@@ -789,7 +789,7 @@
  },
  {
   "name": "zwcad_get_app_info",
-  "description": "获取应用信息。scope: cad(ZWCAD版本/路径/窗口)|mech_version|mech_cad_path|mech_zwm_path|mech_style_path|mech_about",
+  "description": "获取应用信息。scope: cad(ZWCAD版本/路径/窗口)|mech_version|mech_cad_path|mech_zwm_path|mech_style_path|mech_about\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "scope": {
@@ -811,7 +811,7 @@
  },
  {
   "name": "zwcad_list_processes",
-  "description": "列出当前运行的 ZWCAD 实例（pid/creation_time/executable_path/caption），供 zwcad_set_target 选择。只读操作。",
+  "description": "列出当前运行的 ZWCAD（中望 CAD）实例进程（pid/creation_time/executable_path/caption）与本机 ZWCAD 安装状态，供 zwcad_set_target 选择与环境可用性检查。只读操作，无需提前启动 ZWCAD。",
   "inputSchema": {
    "properties": {},
    "type": "object"
@@ -828,7 +828,7 @@
  },
  {
   "name": "zwcad_set_target",
-  "description": "锁定 ZWCAD 目标实例（三元组来自 zwcad_list_processes）；clear=true 解除锁定并回到默认行为。",
+  "description": "锁定 ZWCAD 目标实例（三元组来自 zwcad_list_processes）；clear=true 解除锁定并回到默认行为。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "pid": {
@@ -864,7 +864,7 @@
  },
  {
   "name": "zwcad_mech_diagnose",
-  "description": "诊断 pyzwcadmech/ZRX 后端选择、桥接和机械对象读取状态。",
+  "description": "诊断 pyzwcadmech/ZRX 后端选择、桥接和机械对象读取状态。（无需提前启动 ZWCAD，可用于排查环境与可用性）。",
   "inputSchema": {
    "properties": {},
    "type": "object"
@@ -881,7 +881,7 @@
  },
  {
   "name": "zwcad_mech_manage_title_block",
-  "description": "标题栏管理。action: get_info|get_field_count(无需params),\nset_field:{field_name,value} | update_batch:{fields:{name:val,...}}\nget_field_by_index:{index}",
+  "description": "标题栏管理。action: get_info|get_field_count(无需params),\nset_field:{field_name,value} | update_batch:{fields:{name:val,...}}\nget_field_by_index:{index}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -910,7 +910,7 @@
  },
  {
   "name": "zwcad_mech_manage_frame",
-  "description": "图框管理。action: list|get_info|get_count|get_next_name|refresh(无需params),\nget_name_by_index:{index} | get_name_by_point:{x,y,[z]}\nswitch:{frame_name} | update:{width,height,orientation,scale1,scale2,...}",
+  "description": "图框管理。action: list|get_info|get_count|get_next_name|refresh(无需params),\nget_name_by_index:{index} | get_name_by_point:{x,y,[z]}\nswitch:{frame_name} | update:{width,height,orientation,scale1,scale2,...}\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -939,7 +939,7 @@
  },
  {
   "name": "zwcad_mech_manage_bom",
-  "description": "明细表(BOM)管理。action及params:\nget_row_count/refresh(无需params)\nget_row:{row_index} | add_row:{data:{name:val,...}}\nupdate_row:{row_index,data:{...}} | insert_row:{index,data:{...}}\ndelete_row:{index} | set_field:{row_index,field_key,value}\nget_field:{row_index,field_index} | get_field_count:{row_index}\nbatch_update:{rows:[{row_index,data:{...}},...]}\n\n持久化说明: 修改BOM数据后，内部自动调用refresh_bom()将更改写入DWG图纸。\n请勿在BOM修改后调用zwcad_mech_manage_db的save操作，save会从图纸重载数据导致修改丢失。\n如需保存DWG文件到磁盘，请使用zwcad_manage_document的save操作。",
+  "description": "明细表(BOM)管理。action及params:\nget_row_count/refresh(无需params)\nget_row:{row_index} | add_row:{data:{name:val,...}}\nupdate_row:{row_index,data:{...}} | insert_row:{index,data:{...}}\ndelete_row:{index} | set_field:{row_index,field_key,value}\nget_field:{row_index,field_index} | get_field_count:{row_index}\nbatch_update:{rows:[{row_index,data:{...}},...]}\n\n持久化说明: 修改BOM数据后，内部自动调用refresh_bom()将更改写入DWG图纸。\n请勿在BOM修改后调用zwcad_mech_manage_db的save操作，save会从图纸重载数据导致修改丢失。\n如需保存DWG文件到磁盘，请使用zwcad_manage_document的save操作。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -968,7 +968,7 @@
  },
  {
   "name": "zwcad_mech_create_partlist",
-  "description": "创建明细表实体。通过向命令行发送 ZwmPartlist 命令实现。\n\n当图纸中尚无明细表时调用此工具创建。参考官方SDK FormBom.cs，\n命令格式为 _.ZwmPartlist（下划线=语言无关，点=强制内置命令）。",
+  "description": "创建明细表实体。通过向命令行发送 ZwmPartlist 命令实现。\n\n当图纸中尚无明细表时调用此工具创建。参考官方SDK FormBom.cs，\n命令格式为 _.ZwmPartlist（下划线=语言无关，点=强制内置命令）。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {},
    "type": "object"
@@ -985,7 +985,7 @@
  },
  {
   "name": "zwcad_mech_manage_db",
-  "description": "机械模块数据库操作。action: open({[file_path]})|save({[flag]})|close。\n\n注意: save操作用于保存机械模块数据库到文件，其参数dwgVer为图纸版本号(默认33)。\n修改BOM/标题栏/图框后请使用各自的refresh方法(如zwcad_mech_manage_bom的refresh)持久化，\n不要调用save，因为save会从图纸重载数据导致修改丢失。",
+  "description": "机械模块数据库操作。action: open({[file_path]})|save({[flag]})|close。\n\n注意: save操作用于保存机械模块数据库到文件，其参数dwgVer为图纸版本号(默认33)。\n修改BOM/标题栏/图框后请使用各自的refresh方法(如zwcad_mech_manage_bom的refresh)持久化，\n不要调用save，因为save会从图纸重载数据导致修改丢失。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1014,7 +1014,7 @@
  },
  {
   "name": "zwcad_mech_doc",
-  "description": "中望机械文档操作。action: open|new|new_named(需template参数)。",
+  "description": "中望机械文档操作。action: open|new|new_named(需template参数)。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1046,7 +1046,7 @@
  },
  {
   "name": "zwcad_mech_cad_environment_init",
-  "description": "初始化CAD环境标准（如GB, ISO, DIN等）。",
+  "description": "初始化CAD环境标准（如GB, ISO, DIN等）。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "std_name": {
@@ -1070,7 +1070,7 @@
  },
  {
   "name": "zwcad_mech_get_balloon",
-  "description": "获取球标对象（用于零件序号标注）。",
+  "description": "获取球标对象（用于零件序号标注）。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "text": {
@@ -1092,7 +1092,7 @@
  },
  {
   "name": "zwcad_mech_insert_balloon",
-  "description": "插入球标（零件序号标注）。通过向命令行发送 LISP 命令 Zwm_BalloonInsert 实现。\n\n参数:\n- arrow_x/y/z: 箭头位置坐标\n- symbol_x/y/z: 标注符号位置坐标\n- text: 球标文字内容\n- seq_type: 序号类型 0-6，对应前7种序号类型\n- has_leader: 是否带引线 (True=带引线, False=不带引线)\n- mode: 球标插入模式（LISP 列表首元素），默认 0\n\nLISP 命令格式:\n(Zwm_BalloonInsert (list <mode> (list ax ay az) (list sx sy sz) \"text\" seq_type leader))",
+  "description": "插入球标（零件序号标注）。通过向命令行发送 LISP 命令 Zwm_BalloonInsert 实现。\n\n参数:\n- arrow_x/y/z: 箭头位置坐标\n- symbol_x/y/z: 标注符号位置坐标\n- text: 球标文字内容\n- seq_type: 序号类型 0-6，对应前7种序号类型\n- has_leader: 是否带引线 (True=带引线, False=不带引线)\n- mode: 球标插入模式（LISP 列表首元素），默认 0\n\nLISP 命令格式:\n(Zwm_BalloonInsert (list <mode> (list ax ay az) (list sx sy sz) \"text\" seq_type leader))\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "arrow_x": {
@@ -1150,7 +1150,7 @@
  },
  {
   "name": "zwcad_mech_manage_surf_sym",
-  "description": "表面粗糙度符号 ZwmSurfSym（机械符号，不是普通 CAD 标注）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段（内部 Get 合并后写回）。\n\ninsert/get 主要字段:\n- arrow_x/y/z 或 arrow:[x,y,z]: 箭头位置（无引线时仍需占位）\n- symbol_x/y/z 或 symbol:[x,y,z]: 符号基点\n- a1: 粗糙度主值，如 \"3.2\" / \"Ra 3.2\"；\"\" 则不画上部文字\n- symbol_type: 0=基本 1=不去除材料 2=去除材料\n- has_leader: 是否带引线\n- direction: 0=自动 1=朝左 2=朝右\n- pattern: 加工纹理 0-7（0无 1辐射 2垂直 3交叉 4多向 5圆 6平行 7颗粒）\n- b/c/c1/e1/f/g: 加工方法/左部/取样长度/加工余量/右部/其它\n- sub_std: 子标准如 \"GB06\"；\"\"=默认\n- rotation: 旋转角(弧度)，仅无引线时生效",
+  "description": "表面粗糙度符号 ZwmSurfSym（机械符号，不是普通 CAD 标注）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段（内部 Get 合并后写回）。\n\ninsert/get 主要字段:\n- arrow_x/y/z 或 arrow:[x,y,z]: 箭头位置（无引线时仍需占位）\n- symbol_x/y/z 或 symbol:[x,y,z]: 符号基点\n- a1: 粗糙度主值，如 \"3.2\" / \"Ra 3.2\"；\"\" 则不画上部文字\n- symbol_type: 0=基本 1=不去除材料 2=去除材料\n- has_leader: 是否带引线\n- direction: 0=自动 1=朝左 2=朝右\n- pattern: 加工纹理 0-7（0无 1辐射 2垂直 3交叉 4多向 5圆 6平行 7颗粒）\n- b/c/c1/e1/f/g: 加工方法/左部/取样长度/加工余量/右部/其它\n- sub_std: 子标准如 \"GB06\"；\"\"=默认\n- rotation: 旋转角(弧度)，仅无引线时生效\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1179,7 +1179,7 @@
  },
  {
   "name": "zwcad_mech_manage_fc_frame",
-  "description": "形位公差框 ZwmFCFrame（机械符号；不同于 zwcad_add_annotation 的 CAD tolerance）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段。\n\ninsert 主要字段:\n- arrow / symbol: 箭头点、框基点\n- sub_std: \"GB\" / \"用户自定义\" / \"\"\n- layer_count: 1-3\n- has_leader, direction(0自动/1左/2右)\n- layers: [{characteristic, tol1, tol2, datums:[d1,d2,d3]}, ...]\n  characteristic 0-15: 0无 1直线度 2平面度 3圆度 4圆柱度 5线轮廓度 6面轮廓度\n  7倾斜度 8垂直度 9平行度 10位置度 11同轴度 12同心度 13圆跳动 14对称度 15全跳动\n- top_note / bottom_note / all_around / material_modifier(0-11)",
+  "description": "形位公差框 ZwmFCFrame（机械符号；不同于 zwcad_add_annotation 的 CAD tolerance）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段。\n\ninsert 主要字段:\n- arrow / symbol: 箭头点、框基点\n- sub_std: \"GB\" / \"用户自定义\" / \"\"\n- layer_count: 1-3\n- has_leader, direction(0自动/1左/2右)\n- layers: [{characteristic, tol1, tol2, datums:[d1,d2,d3]}, ...]\n  characteristic 0-15: 0无 1直线度 2平面度 3圆度 4圆柱度 5线轮廓度 6面轮廓度\n  7倾斜度 8垂直度 9平行度 10位置度 11同轴度 12同心度 13圆跳动 14对称度 15全跳动\n- top_note / bottom_note / all_around / material_modifier(0-11)\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1208,7 +1208,7 @@
  },
  {
   "name": "zwcad_mech_manage_datum_id",
-  "description": "基准代号 ZwmDatumId（机械基准符号）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段。\n\ninsert 主要字段:\n- end_x/y/z 或 end: 基准线端点（三角箭头）\n- jog_x/y/z 或 jog: 引线转折点（可等于端点）\n- box_x/y/z 或 box: 基准方框位置\n- sub_std: \"GB08\"(默认) / \"GB96\" / \"\"\n- letter: 基准字母，如 \"A\"\n- note / thread_note: 基准注释、螺纹注释\n- arrow_type: 0无 1按标准(默认) 2粗线 3-6开放箭头\n- direction: 0自动 1强制左 2强制右",
+  "description": "基准代号 ZwmDatumId（机械基准符号）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段。\n\ninsert 主要字段:\n- end_x/y/z 或 end: 基准线端点（三角箭头）\n- jog_x/y/z 或 jog: 引线转折点（可等于端点）\n- box_x/y/z 或 box: 基准方框位置\n- sub_std: \"GB08\"(默认) / \"GB96\" / \"\"\n- letter: 基准字母，如 \"A\"\n- note / thread_note: 基准注释、螺纹注释\n- arrow_type: 0无 1按标准(默认) 2粗线 3-6开放箭头\n- direction: 0自动 1强制左 2强制右\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1237,7 +1237,7 @@
  },
  {
   "name": "zwcad_mech_manage_note",
-  "description": "机械引线注释 ZwmNote（不是 zwcad_add_annotation 的 CAD leader/mleader）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\n不封装交互式 ZwmNote 命令。get/set 需要 params.handle。\n\ninsert 主要字段:\n- arrow_x/y/z 或 arrow: 箭头位置\n- text_x/y/z 或 text_point: 文字位置\n- text: 注释文字（MTEXT，可用 \\P 换行、%%C 直径）\n- has_leader: 是否带引线\n- leader_justification: 0-7（0顶部线中点 … 7双行文字）\n- text_height: 字高，<=0 用标准默认（GB 3.5）\n- text_h_align: 0左 1中 2右\n- direction: 0自动 1左 2右\n- arrow_type: 0无 1按标准 2粗线 3-6开放箭头",
+  "description": "机械引线注释 ZwmNote（不是 zwcad_add_annotation 的 CAD leader/mleader）。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\n不封装交互式 ZwmNote 命令。get/set 需要 params.handle。\n\ninsert 主要字段:\n- arrow_x/y/z 或 arrow: 箭头位置\n- text_x/y/z 或 text_point: 文字位置\n- text: 注释文字（MTEXT，可用 \\P 换行、%%C 直径）\n- has_leader: 是否带引线\n- leader_justification: 0-7（0顶部线中点 … 7双行文字）\n- text_height: 字高，<=0 用标准默认（GB 3.5）\n- text_h_align: 0左 1中 2右\n- direction: 0自动 1左 2右\n- arrow_type: 0无 1按标准 2粗线 3-6开放箭头\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1266,7 +1266,7 @@
  },
  {
   "name": "zwcad_mech_manage_welding",
-  "description": "焊接符号 ZwmWelding。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段；extra 按键合并。\n\ninsert 主要字段:\n- arrow / symbol: 箭头点、符号基点\n- sub_std: \"GB_2008\"(默认) / \"GB\" / \"用户自定义\"\n- symbol_type: WeldSymbol，GB 段如 48=角焊缝 54=V形 49=I形对接；0=默认\n- has_leader, direction(0/1/2), angle(弧度), text_align(0左/1中/2右)\n- extra: 键值对，原样传给 LISP。常用键 Size/Depth/Length/Pitch/Number/Method/Angle/Gap；\n  特殊键 OtherSideType、Other:Size、Contour、Brazing、AreaWeld、FieldWeld、\n  TailNote、ClosedTail、Stagger、DistancePara、IdentificationLine、SwapSide、Layer",
+  "description": "焊接符号 ZwmWelding。\n\naction: insert|get|set。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\nget/set 需要 params.handle。set 只传要改的字段；extra 按键合并。\n\ninsert 主要字段:\n- arrow / symbol: 箭头点、符号基点\n- sub_std: \"GB_2008\"(默认) / \"GB\" / \"用户自定义\"\n- symbol_type: WeldSymbol，GB 段如 48=角焊缝 54=V形 49=I形对接；0=默认\n- has_leader, direction(0/1/2), angle(弧度), text_align(0左/1中/2右)\n- extra: 键值对，原样传给 LISP。常用键 Size/Depth/Length/Pitch/Number/Method/Angle/Gap；\n  特殊键 OtherSideType、Other:Size、Contour、Brazing、AreaWeld、FieldWeld、\n  TailNote、ClosedTail、Stagger、DistancePara、IdentificationLine、SwapSide、Layer\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1295,7 +1295,7 @@
  },
  {
   "name": "zwcad_mech_manage_bubble",
-  "description": "检验气泡图（吸附尺寸/符号；不是零件序号球标 zwcad_mech_insert_balloon）。\n\naction: auto|fill_all|fill_picked|manu|manu_list|get_substd。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\n窗口点选请先用 zwcad_select_entities，再把 handle 列表传给 auto。\n\nfill_picked（当前 CAD 选择集）:\n- 从 Pickfirst 选择中筛选可标注 DXF 类型后，逐个 auto(scope=1)；参数同 fill_all。\n\nfill_all（推荐全图建满）:\n- 枚举当前空间可标注对象（与 Zwm_BubbleAuto 支持类型一致），对每个 handle 单独调用 auto(scope=1)。\n- 未传 handles 时用 ssget 扫描；可传 handles 限定子集。\n- layer / entity_types / limit / exclude_handles / stop_on_error\n- 其余字段同 auto（sub_std、location_method、has_leader、filter_duplicate 等；默认 filter_duplicate=false）\n\nauto:\n- scope: 0=全图扫描（handles 传空；部分图纸可能建 0 个，请用 fill_all） 1=按 handles 列表\n- handles: 被标注对象 handle 列表\n- sub_std / process_name / bubble_text / prefix / suffix\n- bubble_type: 0-8；is_insert: 插号；bubble_order: 0选择顺序 1左到右 2上到下\n- location_method: -1自动避让，或 0/45/90/135/180/225/270/315\n- has_leader / filter_duplicate\n\nmanu: handle(可空=自由放置), points:[[x,y,z],...]（无引线>=1，有引线>=2），以及 auto 中的文字/类型字段。\nmanu_list: items 为多个 manu 对象。\nget_substd: 查询当前气泡子标准名，无需 params。",
+  "description": "检验气泡图（吸附尺寸/符号；不是零件序号球标 zwcad_mech_insert_balloon）。\n\naction: auto|fill_all|fill_picked|manu|manu_list|get_substd。插入前建议先 zwcad_mech_cad_environment_init(\"GB\")。\n窗口点选请先用 zwcad_select_entities，再把 handle 列表传给 auto。\n\nfill_picked（当前 CAD 选择集）:\n- 从 Pickfirst 选择中筛选可标注 DXF 类型后，逐个 auto(scope=1)；参数同 fill_all。\n\nfill_all（推荐全图建满）:\n- 枚举当前空间可标注对象（与 Zwm_BubbleAuto 支持类型一致），对每个 handle 单独调用 auto(scope=1)。\n- 未传 handles 时用 ssget 扫描；可传 handles 限定子集。\n- layer / entity_types / limit / exclude_handles / stop_on_error\n- 其余字段同 auto（sub_std、location_method、has_leader、filter_duplicate 等；默认 filter_duplicate=false）\n\nauto:\n- scope: 0=全图扫描（handles 传空；部分图纸可能建 0 个，请用 fill_all） 1=按 handles 列表\n- handles: 被标注对象 handle 列表\n- sub_std / process_name / bubble_text / prefix / suffix\n- bubble_type: 0-8；is_insert: 插号；bubble_order: 0选择顺序 1左到右 2上到下\n- location_method: -1自动避让，或 0/45/90/135/180/225/270/315\n- has_leader / filter_duplicate\n\nmanu: handle(可空=自由放置), points:[[x,y,z],...]（无引线>=1，有引线>=2），以及 auto 中的文字/类型字段。\nmanu_list: items 为多个 manu 对象。\nget_substd: 查询当前气泡子标准名，无需 params。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1324,7 +1324,7 @@
  },
  {
   "name": "zwcad_mech_create_frame",
-  "description": "新建图幅/图框。所有参数均可选，默认从XML配置读取。\norientation: landscape|portrait。have_*: 各栏开关(dhl/fjl/btl/csl/ggl)。",
+  "description": "新建图幅/图框。所有参数均可选，默认从XML配置读取。\norientation: landscape|portrait。have_*: 各栏开关(dhl/fjl/btl/csl/ggl)。\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望机械 CAD（ZWCAD Mechanical）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_mech_diagnose。",
   "inputSchema": {
    "properties": {
     "std_name": {
@@ -1418,7 +1418,7 @@
  },
  {
   "name": "zwcad_manage_dictionary",
-  "description": "命名对象字典与XRecord管理。action及params:\nlist(无需params) — 列出所有顶层字典\nadd:{name} — 创建新字典\nget_items:{name} — 获取字典内所有条目(keyword→ObjectName映射)\nadd_object:{dict_name,keyword,object_name} — 向字典添加对象\nget_object:{dict_name,name} — 按名称获取条目\nremove:{dict_name,name} — 删除条目\nrename:{dict_name,old_name,new_name} — 重命名条目\nadd_xrecord:{dict_name,keyword} — 在字典中创建XRecord\nget_xrecord:{dict_name,keyword} — 读取XRecord数据(返回types+values数组)\nset_xrecord:{dict_name,keyword,data_types:[],data_values:[]} — 写入XRecord(types为DXF组码)\nget_entity_dict:{handle} — 获取实体的扩展字典\nhas_entity_dict:{handle} — 检查实体是否有扩展字典",
+  "description": "命名对象字典与XRecord管理。action及params:\nlist(无需params) — 列出所有顶层字典\nadd:{name} — 创建新字典\nget_items:{name} — 获取字典内所有条目(keyword→ObjectName映射)\nadd_object:{dict_name,keyword,object_name} — 向字典添加对象\nget_object:{dict_name,name} — 按名称获取条目\nremove:{dict_name,name} — 删除条目\nrename:{dict_name,old_name,new_name} — 重命名条目\nadd_xrecord:{dict_name,keyword} — 在字典中创建XRecord\nget_xrecord:{dict_name,keyword} — 读取XRecord数据(返回types+values数组)\nset_xrecord:{dict_name,keyword,data_types:[],data_values:[]} — 写入XRecord(types为DXF组码)\nget_entity_dict:{handle} — 获取实体的扩展字典\nhas_entity_dict:{handle} — 检查实体是否有扩展字典\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1447,7 +1447,7 @@
  },
  {
   "name": "zwcad_manage_xdata",
-  "description": "扩展数据(XData)管理。action及params:\nlist_apps(无需params) — 列出所有已注册应用程序名\nregister_app:{app_name} — 注册新应用程序名(写XData前必须先注册)\nget_xdata:{handle,app_name} — 读取实体扩展数据(返回types+values)\nset_xdata:{handle,data_types:[],data_values:[]} — 写入扩展数据\n  types[0]必须是1001(应用名标识),values[0]是已注册的app_name\n  常用类型码: 1000=字符串,1040=实数,1070=整数,1010=3D点\ndelete_xdata:{handle,app_name} — 删除实体上指定应用的扩展数据",
+  "description": "扩展数据(XData)管理。action及params:\nlist_apps(无需params) — 列出所有已注册应用程序名\nregister_app:{app_name} — 注册新应用程序名(写XData前必须先注册)\nget_xdata:{handle,app_name} — 读取实体扩展数据(返回types+values)\nset_xdata:{handle,data_types:[],data_values:[]} — 写入扩展数据\n  types[0]必须是1001(应用名标识),values[0]是已注册的app_name\n  常用类型码: 1000=字符串,1040=实数,1070=整数,1010=3D点\ndelete_xdata:{handle,app_name} — 删除实体上指定应用的扩展数据\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1476,7 +1476,7 @@
  },
  {
   "name": "zwcad_manage_utility",
-  "description": "CAD工具方法(doc.Utility)。action及params:\ntranslate_coordinates:{point:[x,y,z],from_system:int,to_system:int,[displacement:bool]}\n  坐标系: 0=WCS, 1=UCS, 2=DisplayDCS, 3=PaperSpaceDCS\npolar_point:{point:[x,y,z],angle:float,distance:float} — 计算极坐标点\nangle_to_real:{angle_str,unit:int} — 角度字符串转弧度\n  unit: 0=度, 1=度分秒, 2=弧度, 3=百分度, 4=勘测单位\nangle_to_string:{angle:float,unit:int,precision:int} — 弧度转角度字符串\nreal_to_string:{value:float,unit:int,precision:int} — 实数转字符串\n  unit: 1=科学, 2=小数, 3=工程, 4=建筑, 5=分数\ndistance_to_real:{distance_str,unit:int} — 距离字符串转实数\nprompt:{message} — 在命令行显示消息\nget_object_id_string:{handle,[hex:bool]} — 获取实体ObjectID",
+  "description": "CAD工具方法(doc.Utility)。action及params:\ntranslate_coordinates:{point:[x,y,z],from_system:int,to_system:int,[displacement:bool]}\n  坐标系: 0=WCS, 1=UCS, 2=DisplayDCS, 3=PaperSpaceDCS\npolar_point:{point:[x,y,z],angle:float,distance:float} — 计算极坐标点\nangle_to_real:{angle_str,unit:int} — 角度字符串转弧度\n  unit: 0=度, 1=度分秒, 2=弧度, 3=百分度, 4=勘测单位\nangle_to_string:{angle:float,unit:int,precision:int} — 弧度转角度字符串\nreal_to_string:{value:float,unit:int,precision:int} — 实数转字符串\n  unit: 1=科学, 2=小数, 3=工程, 4=建筑, 5=分数\ndistance_to_real:{distance_str,unit:int} — 距离字符串转实数\nprompt:{message} — 在命令行显示消息\nget_object_id_string:{handle,[hex:bool]} — 获取实体ObjectID\n[运行前提] 仅支持 Windows，且需本机已安装并启动中望 CAD（ZWCAD）及打开 DWG 图纸；若不确定环境请先调用 zwcad_diagnose 或 zwcad_get_capabilities。",
   "inputSchema": {
    "properties": {
     "action": {
@@ -1505,7 +1505,7 @@
  },
  {
   "name": "zwcad_launch_cad",
-  "description": "启动或连接 ZWCAD。\n\nZWCAD 未运行时主动拉起它，已运行时直接复用现有实例。\n其它工具都要求 ZWCAD 已启动，本工具是唯一能在未启动时主动建立连接的入口。\n\ncreate_new_drawing: 启动后没有任何文档时，是否新建一张空白图纸。\nwait_timeout: 等待 ZWCAD COM 应用就绪的秒数，范围 1~120。",
+  "description": "启动或连接 ZWCAD（中望 CAD）。\n\nZWCAD 未运行时主动拉起它，已运行时直接复用现有实例。\n其它操作型工具都要求 ZWCAD 已启动；若本机未安装 ZWCAD 会立即返回 CAD_NOT_INSTALLED，不会无意义等待超时。\n\ncreate_new_drawing: 启动后没有任何文档时，是否新建一张空白图纸。\nwait_timeout: 等待 ZWCAD COM 应用就绪的秒数，范围 1~120。\n[运行前提] 仅支持 Windows 且本机已安装 Windows 版中望 CAD（ZWCAD）。",
   "inputSchema": {
    "properties": {
     "create_new_drawing": {
@@ -1531,7 +1531,7 @@
  },
  {
   "name": "zwcad_get_capabilities",
-  "description": "查看统一 MCP 当前可用的产品、连接状态、工具组、目标实例绑定和活动图纸。",
+  "description": "查看 ZWCAD MCP 当前运行环境、中望 CAD 安装与连接状态、可用产品/工具组、目标实例绑定和活动图纸（只读环境探测，无需提前启动 ZWCAD）。",
   "inputSchema": {
    "properties": {
     "probe_cad": {
@@ -1553,7 +1553,7 @@
  },
  {
   "name": "zwcad_diagnose",
-  "description": "诊断平台、机械后端（pyzwcadmech / ZRX）与多实例绑定状态，并给出排障建议。",
+  "description": "诊断 ZWCAD（中望 CAD）安装状态、COM 注册、平台与机械后端（pyzwcadmech / ZRX）可用性及多实例绑定状态，区分未安装硬阻断与未启动并提供排障建议（只读环境检查，无需提前启动 ZWCAD）。",
   "inputSchema": {
    "properties": {
     "probe_cad": {
