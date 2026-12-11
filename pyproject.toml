@@ -51,5 +51,5 @@ packages = ["runtime/zwcad2d"]
 "THIRD_PARTY_NOTICES.md" = "THIRD_PARTY_NOTICES.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["runtime/zwcad2d", "README.md", "README-pypi.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "pyproject.toml"]
+include = ["runtime/zwcad2d", "tools.json", "README.md", "README-pypi.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "pyproject.toml"]
 exclude = ["node_modules/**", "dist/**", "connector/**", "scripts/**", ".venv/**", "__pycache__/**"]

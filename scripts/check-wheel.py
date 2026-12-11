@@ -28,6 +28,7 @@ REQUIRED_FILES = [
     'zwcad2d/__init__.py',
     'zwcad2d/__main__.py',
     'zwcad2d/server.py',
+    'zwcad2d/tools.json',
     'zwcad2d/upstream/__init__.py',
     'zwcad2d/upstream/server.py',
     'zwcad2d/upstream/mechanical_backend.py',

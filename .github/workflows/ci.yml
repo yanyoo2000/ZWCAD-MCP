@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --quiet --disable-pip-version-check build
-          python -m build --wheel --outdir /tmp/pybuild
+          python -m build --outdir /tmp/pybuild
           WHEEL=$(ls /tmp/pybuild/*.whl | head -1)
           echo "构建产物: $WHEEL"
           # 用独立脚本检查，避免 python -c 内联中文输出在 Windows
